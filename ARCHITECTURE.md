@@ -1,8 +1,9 @@
 # SlncTrZ-MCP Architecture
 
 The gateway gives authenticated Web AI and coding clients owner-controlled access to one
-Linux or Windows account. This guide describes the v0.4.6 source contract, based on
-published v0.4.5 plus Host Tokens (ADR-030), Client Registry Hot Reload, and Chromium CSP consent completion fixes; publication and runtime observations are separate facts in
+Linux or Windows account. This guide describes the source contract, including the
+post-v0.4.7 [ADR-031](docs/adr/adr-031-permanent-host-tokens-and-agents-chat.md) changes.
+Publication and runtime observations are separate facts in
 [Project Status](docs/PROJECT_STATUS.md).
 
 ## 1. System Overview
@@ -38,7 +39,8 @@ The MCP endpoint is `:3100/mcp`; the same HTTP listener serves the optional Owne
 | Provider supervisor  | STDIO children or remote Streamable HTTP endpoints            | Per-provider isolation, deadlines, recovery budgets                            |
 | Usage / audit        | Numeric traffic estimates and bounded event records           | Separate SQLite stores; no prompt/argument/output capture in Usage             |
 | Standalone product   | Setup, verified update, rollback, doctor and uninstall        | Managed install/state/config roots                                             |
-| Host Tokens          | Random 256-bit bearer, 15-day idle deletion, headless auth   | Companion SQLite database; hard-coded gateway-only ceiling                    |
+| Host Tokens          | Permanent 256-bit bearer, local CLI enrollment              | Companion SQLite database; hard-coded Gateway-only ceiling                    |
+| Agents Chat          | Connection-bound agent IDs, private inbox/outbox and ACK    | Durable SQLite message and registration state                                  |
 | Lifecycle ledger     | Append-only operation records and identity comparison         | Foundation module; not wired into this gateway runtime                         |
 
 The owner controls Autonomy, Paths, Commands and MCP Servers. Restricted file tools enforce

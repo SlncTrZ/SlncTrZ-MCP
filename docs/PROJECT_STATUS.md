@@ -1,5 +1,11 @@
 # Project Status
 
+## Post-v0.4.7 source changes — 2026-12-01
+
+[ADR-031](adr/adr-031-permanent-host-tokens-and-agents-chat.md) adds permanent Host Tokens and local CLI enrollment. The Owner Console uses a per-provider switch and the new **SlncTrZ Agents Chat** dashboard label. [SAC inbox/outbox tools](AGENTS_CHAT.md) are available to both authenticated profiles without Telegram; existing Debate tools and its URL remain compatible. These changes are not part of the published v0.4.7 artifact.
+
+Windows Node 24 source QA: 921 passed, 30 skipped; dashboard Chromium source acceptance: 87/87. Linux, signed native installation and production deployment are separate gates.
+
 ## SlncTrZ-MCP v0.4.7 Released & Promoted to Latest — 2026-10-15
 
 Official release `v0.4.7` was published and promoted to Latest by [release workflow 38669913467](https://github.com/SlncTrZ/SlncTrZ-MCP/actions/runs/38669913467), release commit `dd1ad85e4b15f89e9d89510683f94e942e76285d`.

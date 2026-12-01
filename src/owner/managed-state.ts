@@ -2,7 +2,17 @@
  * Managed Owner State — simple default paths, command catalog and MCP state layout.
  */
 
-import { access, chmod, copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  chmod,
+  copyFile,
+  lstat,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  writeFile
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { constants } from "node:fs";
@@ -52,6 +62,8 @@ export interface ManagedStatePaths {
   readonly oauthGrantsDatabaseFile: string;
   readonly hostTokensDatabaseFile: string;
   readonly debateDatabaseFile: string;
+  readonly sacDirectory: string;
+  readonly sacDatabaseFile: string;
   readonly lifecycleIntentFile: string;
   readonly installationMetadataFile: string;
   readonly oauthStaticRedirectsFile: string;
@@ -62,6 +74,7 @@ export function managedStatePaths(root = join(homedir(), ".slnctrz-mcp")): Manag
   if (!isAbsolute(root)) throw new Error("Managed state root must be absolute");
   const mcpDirectory = join(root, "mcp");
   const secretsDirectory = join(root, "secrets");
+  const sacDirectory = join(root, "SlncTrZ_Agents_Chat");
   return Object.freeze({
     root,
     policyFile: join(root, "policy.json"),
@@ -76,6 +89,8 @@ export function managedStatePaths(root = join(homedir(), ".slnctrz-mcp")): Manag
     oauthGrantsDatabaseFile: join(root, "oauth-grants.sqlite3"),
     hostTokensDatabaseFile: join(secretsDirectory, "host-tokens.sqlite3"),
     debateDatabaseFile: join(root, "debate.sqlite3"),
+    sacDirectory,
+    sacDatabaseFile: join(sacDirectory, "mailboxes.sqlite3"),
     lifecycleIntentFile: join(root, "lifecycle-intent.json"),
     installationMetadataFile: join(root, "installation.json"),
     oauthStaticRedirectsFile: join(root, "oauth-static-redirects.json"),
@@ -91,6 +106,12 @@ export async function ensureManagedStateLayout(paths: ManagedStatePaths): Promis
     paths.secretsDirectory
   ];
   await Promise.all(directories.map((path) => mkdir(path, { recursive: true, mode: 0o700 })));
+  await mkdir(paths.sacDirectory, { recursive: true, mode: 0o700 });
+  const sacDirectory = await lstat(paths.sacDirectory);
+  if (!sacDirectory.isDirectory() || sacDirectory.isSymbolicLink()) {
+    throw new Error("invalid_sac_directory");
+  }
+  directories.push(paths.sacDirectory);
   if (process.platform === "win32") {
     for (const path of directories) ensureWindowsPrivateAcl(path, "directory");
   } else {

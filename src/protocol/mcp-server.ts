@@ -19,6 +19,8 @@ import {
   DEFAULT_DEBATE_REQUEST_WAIT_MS,
   type DebateService
 } from "../debate/index.js";
+import type { SacStore } from "../sac/store.js";
+import { registerSacTools } from "../sac/tools.js";
 import {
   DEFAULT_MAX_EXEC_ARGS,
   HARD_EXEC_OUTPUT_CEILING_BYTES,
@@ -177,6 +179,7 @@ export interface McpServerOptions {
   readonly harnessRuntime?: HarnessRuntime;
   readonly authenticatedConnection?: AuthenticatedConnection;
   readonly debateService?: DebateService;
+  readonly sacStore?: SacStore;
   readonly restrictSurfaceProfile?: (profile: SurfaceProfile) => AuthenticatedConnection;
   /**
    * Enable the CyberBrain Prediction Learning seam for mutating provider calls.
@@ -487,6 +490,9 @@ export function deliverToolResult<T>(result: T, delivery: ResultDelivery): T {
   return { ...result, content: [...content, { type: "text", text }] };
 }
 
+const GATEWAY_ONLY_GUIDANCE =
+  "You are connected with the Gateway-only surface profile. Coding/file/media/context/skills/task tools are hidden. Use core.ping, available debate.* and sac.* tools, connection.restrict for OAuth, and owner-enabled provider tools. Provider calls do not require a gateway harness context.";
+
 /** Build a fresh MCP server whose tool surface is filtered by principal and policy snapshot. */
 export function createMcpServer(options: McpServerOptions = {}): McpServer {
   const surfaceProfile = options.authenticatedConnection?.surfaceProfile ?? "full";
@@ -500,7 +506,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
         ]
           .filter(Boolean)
           .join("\n\n")
-      : "You are connected with the Gateway-only surface profile. Coding/file/media/context/skills/task tools are hidden. Use core.ping, debate.*, connection.restrict, and owner-enabled provider tools. Provider calls do not require a gateway harness context."
+      : GATEWAY_ONLY_GUIDANCE
   });
   // All tools, including harness and providers, use the same connection-bound formatter.
   const delivery = options.authenticatedConnection?.resultDelivery ?? "structured";
@@ -620,6 +626,10 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     );
   }
 
+  const connection = options.authenticatedConnection;
+  if (options.sacStore !== undefined && connection?.scopes.includes("mcp:tools")) {
+    registerSacTools(registerBuiltinTool, options.sacStore, connection.connectionId);
+  }
   const debateService = options.debateService;
   const debateConnection = options.authenticatedConnection;
   const debateErrorResult = (error: DebateError) => ({
@@ -936,7 +946,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
             "Use the Owner Console" +
             (options.ownerConsoleUrl ? ` at ${options.ownerConsoleUrl}` : "") +
             " for normal configuration changes."
-          : "You are connected with the Gateway-only surface profile. Coding/file/media/context/skills/task tools are hidden. Use core.ping, debate.*, connection.restrict, and owner-enabled provider tools. Provider calls do not require a gateway harness context.";
+          : GATEWAY_ONLY_GUIDANCE;
         const extensionRuntime = kp?.extensionRuntime;
         const configuredProviders = new Set(kp?.extensions.map((tool) => tool.providerId) ?? [])
           .size;
@@ -2232,6 +2242,8 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   const extensionRuntime = kernelPolicy.extensionRuntime;
   if (extensionRuntime !== undefined) {
     for (const tool of kernelPolicy.extensions) {
+      // Reserve SAC even when the authenticated connection cannot use it.
+      if (tool.canonicalId.startsWith("sac.")) continue;
       if (!extensionRuntime.isReady(tool.providerId)) continue;
       const provider = extensionRuntime.provider(tool.providerId);
       if (provider === undefined) continue;

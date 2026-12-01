@@ -88,11 +88,22 @@ describe("filesystem boundary", () => {
     } satisfies Partial<BoundaryError>);
   });
 
-  it("honours an Owner-granted product-state root without adding an implicit deny", async () => {
+  it("preserves existing Owner-granted product paths while protecting SAC and Host Token state", async () => {
     const root = await makeTempDir();
     await mkdir(join(root, "secrets"), { recursive: true });
     await writeFile(join(root, "secrets", "owner-passphrase"), "synthetic", "utf8");
     await writeFile(join(root, "client.env"), "SYNTHETIC=value", "utf8");
+    await mkdir(join(root, "SlncTrZ_Agents_Chat"));
+    await writeFile(join(root, "SlncTrZ_Agents_Chat", "mailboxes.sqlite3"), "synthetic");
+    await writeFile(join(root, "secrets", "host-tokens.sqlite3"), "synthetic");
+    for (const privatePath of [
+      "SlncTrZ_Agents_Chat/mailboxes.sqlite3",
+      "secrets/host-tokens.sqlite3"
+    ]) {
+      await expect(resolveExistingBoundaryPath(root, privatePath)).rejects.toMatchObject({
+        code: "permission_denied"
+      } satisfies Partial<BoundaryError>);
+    }
 
     // Windows temp paths may use an 8.3 alias; the boundary returns the canonical path.
     await expect(resolveBoundaryRoot(root)).resolves.toBe(await realpath(root));

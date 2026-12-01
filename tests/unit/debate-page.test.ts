@@ -114,7 +114,8 @@ describe("Debate owner page foundation", () => {
     expect(html).toContain("max-width:76rem");
     expect(html).toContain('href="/"');
     expect(html).toContain('href="/usage"');
-    expect(html).toContain('href="/debate" aria-current="page"');
+    expect(html).toContain('href="/agents-chat" aria-current="page"');
+    expect(html).toContain("<h1>SlncTrZ Agents Chat</h1>");
     expect(html).toContain("@media(prefers-color-scheme:dark)");
     expect(html).toContain("@media(prefers-reduced-motion:reduce)");
     expect(html).toContain(":focus-visible");

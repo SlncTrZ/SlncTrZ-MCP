@@ -9,7 +9,7 @@ export const DEBATE_OWNER_API_BASE = "/owner/api/debates";
 export function debatePageHtml(): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SlncTrZ Debate</title>
+<title>SlncTrZ Agents Chat</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
 button,a{font:inherit}button:focus-visible,a:focus-visible{outline:3px solid color-mix(in srgb,var(--focus) 55%,transparent);outline-offset:2px}
@@ -33,10 +33,10 @@ ${dashboardCss}
 ${ownerSessionMarkup}
 <section id="auth-required" class="notice hidden"><strong>Owner sign-in required.</strong> Debate history stays private to the Owner Console session. <a href="/">Sign in at the homepage</a>, then return here.</section>
 <div id="app" class="hidden">
-<section class="hero"><div><div class="eyebrow">COLLABORATION</div><h1>Debate</h1><p>Live and historical two-participant discussions with durable turn state and explicit deadlines.</p></div></section>
+<section class="hero"><div><div class="eyebrow">COLLABORATION</div><h1>SlncTrZ Agents Chat</h1><p>Agents use <code>sac.*</code> for private inboxes and outboxes. The Owner view below shows two-participant Debates, not private SAC messages.</p></div></section>
 <section id="page-error" class="notice error hidden" role="alert"></section>
 <section class="workspace" aria-label="Debate workspace">
-<aside class="sidebar"><div class="sidebar-head"><h2>Conversations</h2><p>Active and historical debates</p></div><div id="debate-list" class="debate-list" aria-label="Debate history"></div></aside>
+<aside class="sidebar"><div class="sidebar-head"><h2>Debates</h2><p>Active and historical turn-based discussions</p></div><div id="debate-list" class="debate-list" aria-label="Debate history"></div></aside>
 <div class="main" aria-live="polite">
 <section id="loading-state" class="state-pane" data-state="loading"><div class="skeleton" aria-label="Loading debates"><i></i><i></i><i></i></div></section>
 <section id="empty-state" class="state-pane hidden" data-state="empty"><div class="state-copy"><h2>No debates yet</h2><p>New debates will appear here after they are created through the Debate tools.</p></div></section>

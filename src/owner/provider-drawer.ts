@@ -51,7 +51,7 @@ export const providerDrawerHtml = `
     <footer id="provider-drawer-actions" class="provider-drawer-footer" hidden>
       <button type="button" id="provider-action-test" class="btn-approve" data-action="test">Test</button>
       <button type="button" id="provider-action-sync" class="btn-deny" data-action="sync">Sync</button>
-      <button type="button" id="provider-action-disable" class="btn-deny" data-action="disable">Disable</button>
+      <button type="button" id="provider-action-disable" class="btn-deny provider-switch" data-action="disable" role="switch" aria-label="Provider enabled" aria-checked="false"><span class="provider-switch-track" aria-hidden="true"></span><span id="provider-switch-state" aria-hidden="true">Off</span></button>
       <button type="button" id="provider-action-remove" class="btn-danger" data-action="remove">Remove</button>
     </footer>
   </div>
@@ -74,6 +74,10 @@ export const providerDrawerHtml = `
  * Reduced-motion users get instant (non-animated) transitions.
  */
 export const providerDrawerCss = `
+.provider-switch{display:inline-flex;align-items:center;gap:7px}
+.provider-switch-track{display:inline-flex;align-items:center;width:26px;height:14px;border-radius:999px;background:var(--muted,#56637D);padding:2px;box-sizing:border-box}
+.provider-switch-track::after{content:'';display:block;width:10px;height:10px;border-radius:50%;background:#fff}
+.provider-switch[aria-checked="true"] .provider-switch-track{justify-content:flex-end;background:var(--good,#20704A)}
 .provider-drawer-backdrop{position:fixed;inset:0;background:rgba(10,21,40,.44);z-index:60;opacity:0;transition:opacity 240ms cubic-bezier(.22,1,.36,1);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
 .provider-drawer-backdrop.open{opacity:1}
 .provider-drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);max-width:100%;z-index:61;transform:translateX(100%);transition:transform 240ms cubic-bezier(.22,1,.36,1);background:var(--surface,#FFFDF4);color:var(--text,#12284B);box-shadow:-16px 0 48px rgba(18,40,75,.24);display:flex;flex-direction:column}
@@ -333,7 +337,8 @@ export const providerDrawerScript: string = String.raw`(() => {
   function renderActions(detail) {
     currentDetail = detail;
     var disabling = detail.enabled !== false;
-    q('provider-action-disable').textContent = disabling ? 'Disable' : 'Enable';
+    q('provider-action-disable').setAttribute('aria-checked', String(disabling));
+    q('provider-switch-state').textContent = disabling ? 'On' : 'Off';
     q('provider-action-disable').dataset.targetEnabled = disabling ? 'false' : 'true';
   }
 

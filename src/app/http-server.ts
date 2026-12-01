@@ -7,6 +7,7 @@
 
 import type { HarnessRuntime } from "../context/runtime.js";
 import type { DebateService } from "../debate/index.js";
+import type { SacStore } from "../sac/store.js";
 
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -141,6 +142,7 @@ export interface GatewayServerOptions {
   readonly taskRuntime?: TaskRuntime;
   readonly harnessRuntime?: HarnessRuntime;
   readonly debateService?: DebateService;
+  readonly sacStore?: SacStore;
   readonly onError?: (error: Error) => void;
 }
 
@@ -510,6 +512,7 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
             ...(options.debateService === undefined
               ? {}
               : { debateService: options.debateService }),
+            ...(options.sacStore === undefined ? {} : { sacStore: options.sacStore }),
             // A host credential has no OAuth grant to mutate and cannot acquire Full.
             ...(isHostToken
               ? {}

@@ -3,7 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HostTokenStore, HOST_TOKEN_IDLE_SECONDS } from "../../src/auth/host-token-store.js";
+import { HostTokenStore } from "../../src/auth/host-token-store.js";
+import { SacStore } from "../../src/sac/store.js";
 import { authenticateHostToken } from "../../src/auth/host-token-auth.js";
 import { OAuthService } from "../../src/auth/oauth-service.js";
 import { createSqliteOAuthGrantStore } from "../../src/auth/oauth-grant-store.js";
@@ -33,6 +34,8 @@ async function fixture(enableHostStore = true) {
   cleanup.push(() => rm(root, { recursive: true, force: true }));
   const store = new HostTokenStore(join(root, "hosts.sqlite3"));
   const grants = createSqliteOAuthGrantStore(join(root, "oauth.sqlite3"));
+  const sacStore = new SacStore(join(root, "sac.sqlite3"));
+  cleanup.push(() => sacStore.close());
   cleanup.push(
     () => store.close(),
     () => grants.close()
@@ -127,6 +130,7 @@ async function fixture(enableHostStore = true) {
     oauthService: oauth,
     kernelPolicy,
     ownerWeb: web,
+    sacStore,
     ...(enableHostStore ? { hostTokens: store } : {}),
     onError: (e) => errors.push(e.message)
   });
@@ -170,7 +174,11 @@ async function fixture(enableHostStore = true) {
           ?.slice(5)
       : text;
     return JSON.parse(value ?? "null") as {
-      result?: { tools?: { name: string }[]; isError?: boolean };
+      result?: {
+        tools?: { name: string }[];
+        isError?: boolean;
+        structuredContent?: Record<string, unknown>;
+      };
       error?: unknown;
     };
   };
@@ -204,6 +212,58 @@ async function fixture(enableHostStore = true) {
 }
 
 describe("ADR-030 host bearer integration", () => {
+  it("exchanges durable SAC messages between Full OAuth and Gateway-only Host Token identities", async () => {
+    const f = await fixture();
+    const host = f.store.issue("polling agent", 100);
+    const outsider = f.store.issue("unrelated connection");
+    const oauth = f.tokens.access_token;
+    const call = async (token: string, name: string, args: Record<string, unknown> = {}) =>
+      (await f.payload(await f.rpc(token, "tools/call", { name, arguments: args }))).result;
+    for (const token of [oauth, host.token]) {
+      expect((await f.payload(await f.rpc(token))).result?.tools).toContainEqual(
+        expect.objectContaining({ name: "sac.read" })
+      );
+    }
+    expect((await call(oauth, "sac.register", { agentId: "first" }))?.isError).toBeUndefined();
+    expect(
+      (await call(host.token, "sac.register", { agentId: "second" }))?.isError
+    ).toBeUndefined();
+    expect((await call(outsider.token, "sac.register", { agentId: "second" }))?.isError).toBe(true);
+    expect((await call(outsider.token, "sac.read"))?.isError).toBe(true);
+    const pending = call(host.token, "sac.read", { waitMs: 1000 });
+    const message = { toAgentId: "second", clientMessageId: "message-1", content: "ping" };
+    const sent = (await call(oauth, "sac.send", message))?.structuredContent;
+    expect(typeof sent?.sequence).toBe("number");
+    expect(sent?.duplicate).toBe(false);
+    expect((await call(oauth, "sac.send", message))?.structuredContent).toEqual({
+      ...sent,
+      duplicate: true
+    });
+    expect((await pending)?.structuredContent).toMatchObject({
+      messages: [{ content: "ping", fromAgentId: "first" }]
+    });
+    expect((await call(oauth, "sac.ack", { sequence: sent?.sequence }))?.isError).toBe(true);
+    expect(
+      (await call(host.token, "sac.ack", { sequence: sent?.sequence }))?.structuredContent
+    ).toEqual({ acknowledged: true });
+    expect((await call(host.token, "sac.read"))?.structuredContent?.messages).toEqual([]);
+    await call(host.token, "sac.send", {
+      toAgentId: "first",
+      clientMessageId: "message-2",
+      content: "pong"
+    });
+    expect((await call(oauth, "sac.read"))?.structuredContent).toMatchObject({
+      messages: [{ content: "pong" }]
+    });
+    expect((await call(oauth, "sac.read", { box: "outbox" }))?.structuredContent).toMatchObject({
+      messages: [{ content: "ping" }]
+    });
+    f.store.revoke(host.metadata.tokenId);
+    expect(
+      (await f.rpc(host.token, "tools/call", { name: "sac.read", arguments: {} })).status
+    ).toBe(401);
+  });
+
   it("restricts client reload and health to Owner, requires CSRF and exposes the reload CLI", async () => {
     const f = await fixture();
     const host = f.store.issue("not Owner");
@@ -296,7 +356,7 @@ describe("ADR-030 host bearer integration", () => {
     expect(JSON.stringify(f.store.audit())).not.toContain(host.token);
   });
 
-  it("fails closed for absent store, malformed, unknown, revoked, and idle credentials without OAuth fallback", async () => {
+  it("fails closed for absent store, malformed, unknown, and revoked credentials without OAuth fallback; accepts permanent idle credentials", async () => {
     const f = await fixture(false);
     const host = f.store.issue("no store");
     const verify = vi.spyOn(f.oauth, "verifyAccessToken");
@@ -304,14 +364,15 @@ describe("ADR-030 host bearer integration", () => {
     expect(verify).not.toHaveBeenCalled();
     expect((await f.rpc(f.tokens.access_token)).status).toBe(200);
     const g = await fixture();
-    const unused = g.store.issue("unused", Math.floor(Date.now() / 1000) - HOST_TOKEN_IDLE_SECONDS);
-    for (const token of ["hst_bad", "hst_" + "A".repeat(43), unused.token]) {
+    const unused = g.store.issue("unused", 100);
+    expect((await g.rpc(unused.token)).status).toBe(200);
+    for (const token of ["hst_bad", "hst_" + "A".repeat(43)]) {
       const denied = await g.rpc(token);
       expect(denied.status).toBe(401);
       expect(await denied.text()).not.toContain(token);
     }
-    expect(g.store.list()).toHaveLength(0);
-    expect(g.store.audit().at(-1)?.event).toBe("inactive_15d");
+    expect(g.store.list()).toHaveLength(1);
+    expect(g.store.audit().at(-1)?.event).toBe("used");
     const active = g.store.issue("revoke");
     expect((await g.rpc(active.token)).status).toBe(200);
     g.store.revoke(active.metadata.tokenId);

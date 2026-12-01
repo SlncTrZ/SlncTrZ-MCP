@@ -253,7 +253,7 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
     expect(ownerPage).not.toContain("Save as default for future grants of this client");
     expect(ownerPage).toContain("/owner/api/connections/label");
     expect(ownerPage).toContain("Delete connection ");
-    expect(ownerPage).toContain('href="/debate"');
+    expect(ownerPage).toContain('href="/agents-chat"');
 
     // Exercise the actual page callback: an Apply button named "confirm" must not shadow
     // the browser confirmation used by Delete.

@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { HostTokenStore, HOST_TOKEN_IDLE_SECONDS } from "../../src/auth/host-token-store.js";
+import { HostTokenStore } from "../../src/auth/host-token-store.js";
+
+const YEARS_LATER = 10 * 365 * 24 * 60 * 60;
 
 const roots: string[] = [];
 const stores: HostTokenStore[] = [];
@@ -24,20 +26,54 @@ describe("host token store", () => {
     const { token, metadata } = store.issue("Pi workstation", 100);
     expect(token).toMatch(/^hst_[A-Za-z0-9_-]{43}$/);
     expect(store.authenticate(token, 101)?.tokenId).toBe(metadata.tokenId);
-    expect(store.authenticate(token, 101 + HOST_TOKEN_IDLE_SECONDS - 1)).toBeDefined();
+    expect(store.authenticate(token, YEARS_LATER)).toBeDefined();
     expect(store.list()).toHaveLength(1);
     store.close();
   });
 
-  it("deletes credentials at 15 days but retains audit", () => {
-    const store = new HostTokenStore(":memory:");
-    const { token } = store.issue("Codex", 100);
-    expect(store.authenticate("hst_" + "A".repeat(43), 200)).toBeUndefined();
-    expect(store.authenticate(token, 100 + HOST_TOKEN_IDLE_SECONDS)).toBeUndefined();
-    expect(store.list()).toHaveLength(0);
-    expect(store.audit().map((entry) => entry.event)).toEqual(["issued", "inactive_15d"]);
-    expect(store.authenticate(token, 100 + HOST_TOKEN_IDLE_SECONDS + 1)).toBeUndefined();
-    store.close();
+  it("migrates a legacy row without exposing it to old authentication or pruning", () => {
+    const { path } = fixture();
+    const token = "hst_" + "B".repeat(43);
+    const hash = createHash("sha256").update(token).digest("hex");
+    const legacy = new DatabaseSync(path);
+    legacy.exec(`CREATE TABLE host_tokens (tokenHash TEXT PRIMARY KEY, tokenId TEXT NOT NULL,
+      label TEXT NOT NULL, createdAt INTEGER NOT NULL, lastUsedAt INTEGER)`);
+    const now = Math.floor(Date.now() / 1000);
+    const expired = "hst_" + "C".repeat(43);
+    const seed = legacy.prepare("INSERT INTO host_tokens VALUES(?,?,?,?,?)");
+    seed.run(hash, "legacy", "still active", now - 1, null);
+    seed.run(
+      createHash("sha256").update(expired).digest("hex"),
+      "expired",
+      "idle",
+      now - 15 * 86_400,
+      null
+    );
+    legacy.close();
+    const store = new HostTokenStore(path);
+    stores.push(store);
+    const rollback = new DatabaseSync(path);
+    try {
+      rollback.exec(`CREATE TABLE IF NOT EXISTS host_tokens (tokenHash TEXT PRIMARY KEY)`);
+      expect(
+        rollback.prepare("SELECT tokenHash FROM host_tokens WHERE tokenHash=?").get(hash)
+      ).toBeUndefined();
+      expect(
+        rollback
+          .prepare("SELECT tokenId FROM host_tokens WHERE ? - COALESCE(lastUsedAt,createdAt) >= ?")
+          .all(YEARS_LATER, 15 * 86_400)
+      ).toEqual([]);
+      expect(() =>
+        rollback
+          .prepare("INSERT INTO host_tokens VALUES(?,?,?,?,?)")
+          .run(hash, "old", "old", 100, null)
+      ).toThrow();
+    } finally {
+      rollback.close();
+    }
+    expect(store.authenticate(token, now + YEARS_LATER)?.tokenId).toBe("legacy");
+    expect(store.authenticate(expired, now + YEARS_LATER)).toBeUndefined();
+    expect(store.audit().map(({ event }) => event)).toEqual(["inactive_15d", "used"]);
   });
 
   it("owner revoke deletes credential but retains audit", () => {
@@ -50,47 +86,22 @@ describe("host token store", () => {
     store.close();
   });
 
-  it("prunes idle credentials independently of inbound requests", () => {
-    const store = new HostTokenStore(":memory:");
-    store.issue("Claude", 100);
-    expect(store.prune(100 + HOST_TOKEN_IDLE_SECONDS - 1)).toBe(0);
-    expect(store.prune(100 + HOST_TOKEN_IDLE_SECONDS)).toBe(1);
-    expect(store.audit().at(-1)?.event).toBe("inactive_15d");
-    store.close();
-  });
-
-  it.each([-1, 0, 1])("enforces unused and used inactivity boundary (%i seconds)", (offset) => {
-    for (const used of [false, true]) {
-      const store = new HostTokenStore(":memory:");
-      stores.push(store);
-      const issued = store.issue("boundary", 100);
-      if (used) store.authenticate(issued.token, 200);
-      const result = store.authenticate(
-        issued.token,
-        (used ? 200 : 100) + HOST_TOKEN_IDLE_SECONDS + offset
-      );
-      expect(result !== undefined).toBe(offset < 0);
-      expect(store.list()).toHaveLength(offset < 0 ? 1 : 0);
-      expect(store.audit().at(-1)?.event).toBe(offset < 0 ? "used" : "inactive_15d");
-    }
-  });
-
   it("active clients survive years; invalid credentials do not move the anchor", () => {
     const store = new HostTokenStore(":memory:");
     stores.push(store);
     const issued = store.issue("long lived", 100);
     let at = 100;
     for (let i = 0; i < 100; i++) {
-      at += HOST_TOKEN_IDLE_SECONDS - 1;
+      at += YEARS_LATER;
       expect(store.authenticate(issued.token, at)).toBeDefined();
     }
     expect(store.authenticate(issued.token.slice(0, -1) + ".", at + 1)).toBeUndefined();
     expect(store.authenticate("hst_" + "A".repeat(43), at + 2)).toBeUndefined();
     expect(store.list()[0]?.lastUsedAt).toBe(at);
-    expect(store.authenticate(issued.token, at + HOST_TOKEN_IDLE_SECONDS)).toBeUndefined();
+    expect(store.authenticate(issued.token, at + YEARS_LATER)).toBeDefined();
   });
 
-  it("persists metadata and audit after restart, downtime expiry, and revoke", () => {
+  it("retains used and unused tokens after years of downtime until explicitly revoked", () => {
     const { path } = fixture();
     let store = new HostTokenStore(path);
     const active = store.issue("active", 100);
@@ -98,19 +109,19 @@ describe("host token store", () => {
     store.authenticate(active.token, 200);
     store.close();
     store = new HostTokenStore(path);
-    expect(store.authenticate(unused.token, 100 + HOST_TOKEN_IDLE_SECONDS)).toBeUndefined();
-    expect(store.authenticate(active.token, 100 + HOST_TOKEN_IDLE_SECONDS)).toBeDefined();
-    expect(store.revoke(active.metadata.tokenId, 200 + HOST_TOKEN_IDLE_SECONDS)).toBe(true);
+    expect(store.authenticate(unused.token, YEARS_LATER)).toBeDefined();
+    expect(store.authenticate(active.token, YEARS_LATER)).toBeDefined();
+    expect(store.revoke(active.metadata.tokenId, YEARS_LATER + 1)).toBe(true);
     store.close();
     store = new HostTokenStore(path);
     stores.push(store);
-    expect(store.list()).toEqual([]);
-    expect(store.authenticate(active.token, 201 + HOST_TOKEN_IDLE_SECONDS)).toBeUndefined();
+    expect(store.list().map((row) => row.tokenId)).toEqual([unused.metadata.tokenId]);
+    expect(store.authenticate(active.token, YEARS_LATER + 2)).toBeUndefined();
     expect(store.audit().map((e) => e.event)).toEqual([
       "issued",
       "issued",
       "used",
-      "inactive_15d",
+      "used",
       "used",
       "revoked"
     ]);
@@ -130,7 +141,9 @@ describe("host token store", () => {
     store.close();
     const raw = new DatabaseSync(path);
     expect(raw.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 3 });
-    expect(raw.prepare("SELECT count(*) n FROM host_tokens").get()).toMatchObject({ n: 0 });
+    expect(raw.prepare("SELECT count(*) n FROM permanent_host_tokens").get()).toMatchObject({
+      n: 0
+    });
     const columns = raw
       .prepare("PRAGMA table_info(host_token_audit)")
       .all()
@@ -144,7 +157,7 @@ describe("host token store", () => {
     if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
   });
 
-  it("serializes independent connections: revoke/prune commits cannot be undone by auth", () => {
+  it("serializes independent connections: revoke commits cannot be undone by auth", () => {
     const { path } = fixture();
     const a = new HostTokenStore(path),
       b = new HostTokenStore(path);
@@ -153,15 +166,7 @@ describe("host token store", () => {
     expect(b.authenticate(first.token, 101)).toBeDefined();
     expect(a.revoke(first.metadata.tokenId, 102)).toBe(true);
     expect(b.authenticate(first.token, 103)).toBeUndefined();
-    const second = b.issue("cleanup", 100);
-    expect(a.prune(100 + HOST_TOKEN_IDLE_SECONDS)).toBe(1);
-    expect(b.authenticate(second.token, 100 + HOST_TOKEN_IDLE_SECONDS)).toBeUndefined();
-    expect(
-      b
-        .audit()
-        .filter((e) => e.tokenId === second.metadata.tokenId)
-        .map((e) => e.event)
-    ).toEqual(["issued", "inactive_15d"]);
+    expect(b.authenticate(first.token, YEARS_LATER)).toBeUndefined();
   });
 
   it("does not regress lastUsedAt on clock rollback and rejects invalid timestamps", () => {
@@ -171,7 +176,7 @@ describe("host token store", () => {
     store.authenticate(issued.token, 200);
     expect(store.authenticate(issued.token, 150)?.lastUsedAt).toBe(200);
     expect(() => store.revoke(issued.metadata.tokenId, NaN)).toThrow("invalid_host_token_time");
-    expect(() => store.prune(-1)).toThrow("invalid_host_token_time");
+    expect(() => store.authenticate(issued.token, -1)).toThrow("invalid_host_token_time");
   });
 
   it("rejects capacity without evicting active credentials", () => {

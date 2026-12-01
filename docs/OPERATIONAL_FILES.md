@@ -53,7 +53,12 @@ separate bounded metadata audit. Include this database and present WAL/SHM sidec
 in coherent private backups. Client-side plaintext secrets are not recoverable from it.
 Credential deletion does not remove its independent audit events (newest 250,000 retained).
 
-OAuth database schema/version is unchanged. An older binary ignores the new companion
-file and cannot accept Host Tokens. Re-upgrading checks the 15-day inactivity boundary
-before allowing access. Restoring an older backup can restore rows deleted after that
-backup: reconcile/revoke affected token IDs before reopening network access.
+OAuth storage is unchanged. After ADR-031 migration, binaries using the legacy table
+cannot accept or modify permanent Host Tokens. See [Backup](BACKUP_RESTORE.md) for
+rollback and revocation reconciliation.
+
+## SlncTrZ Agents Chat
+
+`<stateRoot>/SlncTrZ_Agents_Chat/mailboxes.sqlite3` stores the agent registry, messages
+and ACK state. Preserve the private folder and SQLite sidecars with the matching
+credentials when backing up state. Clients use [SAC tools](AGENTS_CHAT.md), not database access.

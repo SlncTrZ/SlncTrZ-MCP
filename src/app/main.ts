@@ -40,6 +40,7 @@ import {
   createJournalToolAuditSink
 } from "../observability/tool-audit.js";
 import { createDebateService } from "../debate/index.js";
+import { SacStore } from "../sac/store.js";
 import { createExtensionRuntimeCatalog } from "../extension/runtime.js";
 import { compilePolicyDocument, loadPolicyDocument } from "../policy/policy-config.js";
 import { buildActivePolicySnapshot, type ActivePolicySnapshot } from "../policy/policy-snapshot.js";
@@ -201,9 +202,13 @@ export async function bootstrap(
   const oauthGrantStore = createSqliteOAuthGrantStore(statePaths.oauthGrantsDatabaseFile);
   const ownerConnections = new OwnerConnectionService(oauthGrantStore);
   const hostTokens = new HostTokenStore(statePaths.hostTokensDatabaseFile);
+  let debateService: ReturnType<typeof createDebateService> | undefined;
+  let chat: SacStore | undefined;
   try {
-    hostTokens.prune();
-    const debateService = createDebateService(statePaths.debateDatabaseFile);
+    const sacStore = new SacStore(statePaths.sacDatabaseFile);
+    chat = sacStore;
+    const debates = createDebateService(statePaths.debateDatabaseFile);
+    debateService = debates;
     const staticClient =
       config.staticClient === undefined
         ? undefined
@@ -319,7 +324,7 @@ export async function bootstrap(
           connections: ownerConnections,
           hostTokens,
           reloadClients: () => oauthService.reloadClientsByOwner(),
-          debates: debateService,
+          debates,
           secureCookies: config.publicMcpUrl.protocol === "https:",
           ...(usageStore === undefined ? {} : { usage: usageStore }),
           productInfo: {
@@ -394,7 +399,8 @@ export async function bootstrap(
       mcpEventBus,
       taskRuntime,
       harnessRuntime,
-      debateService,
+      debateService: debates,
+      sacStore,
       allowedHostnames: config.allowedHostnames,
       allowedOriginHostnames: config.allowedOriginHostnames,
       onError: (error) => console.error(error.message)
@@ -435,7 +441,8 @@ export async function bootstrap(
           if (active.stop !== undefined) {
             await boundedCleanup(active.stop(), shutdownTimeoutMs);
           }
-          debateService.close();
+          debates.close();
+          sacStore.close();
           oauthGrantStore.close();
           hostTokens.close();
           closeAudit();
@@ -484,6 +491,8 @@ export async function bootstrap(
     );
     return lifecycle;
   } catch (error) {
+    chat?.close();
+    debateService?.close();
     hostTokens.close();
     throw error;
   }

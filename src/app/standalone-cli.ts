@@ -9,6 +9,7 @@ import { currentReleaseTarget } from "../standalone/release-manifest.js";
 import type { ReleaseTrustKey } from "../standalone/release-signature.js";
 import { installStandaloneRelease, rollbackStandaloneRelease } from "../standalone/installer.js";
 import { initializeDefaultWorkspace, managedStatePaths } from "../owner/managed-state.js";
+import { enrollLocalHostToken } from "../auth/local-host-enrollment.js";
 import { APP_VERSION, BUILD_COMMIT } from "../shared/build-info.js";
 import { prepareProductSetup } from "../standalone/product-setup.js";
 import { activateSystemService } from "../standalone/service-setup.js";
@@ -97,6 +98,7 @@ function help(): string {
     "  owner reload",
     "  owner connections",
     "  owner clients-reload",
+    "  host-token register --label <label> --credential-file <absolute-path>  # local OS account only",
     "  owner host-token issue --label <label>   # secret returned once; do not log",
     "  owner host-token list",
     "  owner host-token revoke <token-id>",
@@ -186,6 +188,31 @@ export async function runStandaloneCli(
   }
   if (args.length === 1 && args[0] === "--build-info") {
     output.write(JSON.stringify({ version: STANDALONE_VERSION, buildCommit: BUILD_COMMIT }));
+    return true;
+  }
+  if (args[0] === "host-token") {
+    const values = args.slice(2);
+    if (args[1] !== "register" || values.length !== 4) {
+      throw new Error(
+        "Usage: host-token register --label <label> --credential-file <absolute-path>"
+      );
+    }
+    only(values, ["--label", "--credential-file"]);
+    const label = option(values, "--label");
+    const credentialFile = option(values, "--credential-file");
+    const context = await discoverInstalledProduct(management);
+    if (
+      management.stateRoot !== undefined &&
+      context.statePaths.root !== managedStatePaths(management.stateRoot).root
+    ) {
+      throw new Error("Explicit enrollment state root did not identify the installation");
+    }
+    const metadata = await enrollLocalHostToken(
+      context.statePaths.hostTokensDatabaseFile,
+      label,
+      credentialFile
+    );
+    output.write(JSON.stringify({ metadata }));
     return true;
   }
   if (args[0] === "setup") {

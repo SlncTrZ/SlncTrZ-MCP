@@ -107,9 +107,10 @@ Run the **Start:** command printed by setup (runnable from PowerShell or cmd.exe
      ```bash
      slnctrz-mcp owner host-token issue --label "OpenCode"
      ```
-     Configure your client with `Authorization: Bearer hst_...` to `http://127.0.0.1:3100/mcp`. Host tokens are hard-coded to **Gateway-only** and automatically deleted after 15 days of inactivity (ADR-030).
+     Configure your client with `Authorization: Bearer hst_...` to `http://127.0.0.1:3100/mcp`. Host Tokens are hard-coded to **Gateway-only**. See the [Host Token guide](docs/USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) for local enrollment and version-specific lifetime rules.
    - **Method B — Native OAuth 2.0 PKCE (Web AI / Claude):** Connect client to `http://127.0.0.1:3100/mcp`, complete browser consent, and select **Full** (with coding tools) or **Gateway-only** (providers only).
 4. Ask the client to call `core.ping`; check the gateway identity, profile and available tools.
+5. On builds with `sac.*`, see [SlncTrZ Agents Chat](docs/AGENTS_CHAT.md) for agent-to-agent messages without Telegram.
 
 For a cloud AI, use a reachable HTTPS endpoint and the
 [AI Web connection steps](docs/USER_GUIDE.md#connect-an-ai-web-client).

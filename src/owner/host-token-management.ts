@@ -9,7 +9,6 @@ export function manageHostTokens(
   if (store === undefined)
     return { status: 503, body: { error: { code: "host_tokens_unavailable" } } };
   if (method === "GET") {
-    store.prune();
     return { status: 200, body: { hostTokens: store.list() } };
   }
   const key = method === "POST" ? "label" : method === "DELETE" ? "tokenId" : undefined;
@@ -28,7 +27,6 @@ export function manageHostTokens(
     return { status: 400, body: { error: { code: "invalid_request" } } };
   if (method === "DELETE") return { status: 200, body: { revoked: store.revoke(value) } };
   try {
-    store.prune();
     return { status: 201, body: store.issue(value) };
   } catch (error) {
     if (error instanceof Error && error.message === "host_token_capacity")

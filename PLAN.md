@@ -18,6 +18,7 @@ separates source, public release and running identity.
 - Native Linux/Windows SEA packaging, signed manifests and public acceptance gates.
 - Optional owner-opt-in Prediction Seam with request-local cancellation isolation.
 - Durable lifecycle ledger foundation; controller wiring remains pending.
+- Post-v0.4.7 source: permanent locally enrolled Host Tokens, an Owner provider switch, and [Agents Chat](docs/AGENTS_CHAT.md) (`sac.*`). These changes are not part of the published v0.4.7 artifact.
 
 ## 2. v0.4.7 milestones shipped
 

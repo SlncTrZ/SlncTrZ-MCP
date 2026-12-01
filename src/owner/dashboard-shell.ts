@@ -29,7 +29,7 @@ export function dashboardChrome(page: DashboardPage): string {
     ["overview", "Overview", "/#overview"],
     ["connections", "Connections", "/#connections"],
     ["mcp", "MCP Servers", "/#mcp"],
-    ["debate", "Debate", "/debate"],
+    ["debate", "Agents Chat", "/agents-chat"],
     ["usage", "Usage", "/usage"],
     ["access", "Access & permissions", "/#access"],
     ["settings", "Settings", "/#settings"]

@@ -77,17 +77,26 @@ Host bearers are random 256-bit credentials stored only as hashes in a private c
 SQLite database. The fixed authority ceiling is `gateway-only` + `mcp:tools`; Owner
 session/control authentication is separate. Existing profile enforcement hides forbidden
 tools from discovery and prevents dispatch. Issue/Owner delete is session + CSRF protected;
-loopback CLI requires Owner authentication. Management accepts no authority/expiry overrides.
+loopback Owner CLI requires Owner authentication. On ADR-031 builds, a separate
+local CLI command enrolls via authorized OS access to the initialized private database;
+it does not accept HTTP enrollment or use the Owner secret.
 
-No fixed expiry is imposed. At >=15 days since last successful authentication (or issue),
-authentication atomically deletes the credential and records `inactive_15d` in independent
-audit. Failed authentication cannot touch the anchor. Revoke/prune and authentication use
-serialized transactions, so a completed revoke cannot be reversed by another connection.
+Host Tokens have no time or idle expiry in ADR-031 builds. Authentication and revoke
+use serialized transactions, so a completed revoke cannot be reversed by another connection.
 In-flight operations authenticated before revoke commits may finish. Successful requests
 are audited; metadata retention is bounded independently to 250,000 newest events.
 
-A stolen bearer may keep itself active. There is no IP or physical device binding;
+A stolen bearer remains usable until revoked. There is no IP or physical device binding;
 provider policy determines its blast radius. Use HTTPS and private client storage/backups.
 No bearer or token hash is retained in audit. OS-user compromise remains outside this
 credential boundary. Backup restoration may resurrect an older row; reconcile before use.
-See [ADR-030](adr/adr-030-host-tokens.md) for persistence and rollback contracts.
+See [ADR-031](adr/adr-031-permanent-host-tokens-and-agents-chat.md) for persistence and rollback.
+
+## SlncTrZ Agents Chat
+
+The authenticated OAuth grant or Host Token identity determines the sender and mailbox
+owner. Names never authorize inbox/outbox access. The shared agent directory includes
+IDs and display names, not presence or secrets. Polling and state are bounded; duplicate
+retry is scoped to the authenticated sender and retained record. Message content remains
+untrusted; it grants no execution authority. State is private to the runtime OS account;
+Restricted built-in file tools deny the chat directory. See [Agents Chat](AGENTS_CHAT.md).

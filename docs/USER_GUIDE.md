@@ -143,17 +143,25 @@ on the HTTPS `/mcp` endpoint. Keep one credential per workload; do not paste it 
 chat, logs, source/config files in a repository or KB. Do not use production credentials
 in tests. Prefer the client's secure credential store.
 
-Host Tokens have **no fixed expiry**, but **15 days without successful authentication**
-causes credential deletion. The first inactivity anchor is issuance; wrong tokens and
-Owner-route authentication failures do not extend it. At the boundary (15 days exactly),
-the request gets 401 and the token cannot be revived. Issue a new credential to resume.
-A tool error after valid authentication still counts as use. Audit remains separately.
+On builds implementing [ADR-031](adr/adr-031-permanent-host-tokens-and-agents-chat.md),
+Host Tokens are **permanent until revoked**, without idle expiry. The published v0.4.7
+binary still uses the historical 15-day idle rule. A local agent can enroll without
+using the Owner passphrase when running the CLI on the gateway host with OS access to
+its initialized private state:
 
-They always have `mcp:tools` + **Gateway-only**: `core.ping`, available Debate tools and
-Owner-enabled provider tools. Coding/file/media/context/skills/task and Owner/Full
-operations are unavailable. OAuth Full client defaults do not change this ceiling.
+```sh
+slnctrz-mcp host-token register --label my-agent --credential-file /private/new-agent-token
+```
+
+Use an absolute, unused file in a private directory (on Windows, use a native absolute
+path). The command reports metadata only; import the file's secret into the client
+credential store. Set `SLNCTRZ_STATE_ROOT` to select a specific installation, if needed.
+
+Host Tokens always have `mcp:tools` + **Gateway-only**: `core.ping`, available Debate and
+[Agents Chat](AGENTS_CHAT.md) tools, and Owner-enabled provider tools. Coding/file/media/context/skills/task
+and Owner/Full operations are unavailable. OAuth Full client defaults do not change this ceiling.
 Provider authority still depends on the gateway policy; treat each bearer as a secret.
-See [ADR-030](adr/adr-030-host-tokens.md) and [Backup](BACKUP_RESTORE.md).
+See [Backup](BACKUP_RESTORE.md) for rollback behavior.
 
 ### OpenCode configuration by version
 

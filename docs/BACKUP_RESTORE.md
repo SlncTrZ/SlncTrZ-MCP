@@ -68,7 +68,11 @@ separate bounded metadata audit. Include this database and present WAL/SHM sidec
 in coherent private backups. Client-side plaintext secrets are not recoverable from it.
 Credential deletion does not remove its independent audit events (newest 250,000 retained).
 
-OAuth database schema/version is unchanged. An older binary ignores the new companion
-file and cannot accept Host Tokens. Re-upgrading checks the 15-day inactivity boundary
-before allowing access. Restoring an older backup can restore rows deleted after that
-backup: reconcile/revoke affected token IDs before reopening network access.
+OAuth storage is unchanged. After [ADR-031](adr/adr-031-permanent-host-tokens-and-agents-chat.md)
+migration, v0.4.7 cannot use or delete the permanent rows; Host Token auth and issuance
+are unavailable until re-upgrade. Restoring an older backup can restore rows deleted
+since the snapshot: reconcile/revoke affected token IDs before reopening network access.
+
+Include `<stateRoot>/SlncTrZ_Agents_Chat/` in a coherent, private, stopped-gateway
+backup with matching OAuth and Host Token state. The chat database stores mailbox
+contents and ACK state; restoring an old snapshot may redeliver messages.

@@ -1,4 +1,6 @@
 /** Internal connection policy; deliberately separate from MCP SDK AuthInfo. */
+import { SAC_TOOL_NAMES } from "../sac/tool-names.js";
+
 export type ResultDelivery = "structured" | "full-content";
 export function validateResultDelivery(value: unknown): ResultDelivery {
   if (value !== "structured" && value !== "full-content")
@@ -9,7 +11,7 @@ export type SurfaceProfile = "full" | "gateway-only";
 export interface AuthenticatedConnection {
   readonly clientId: string;
   readonly grantId: string;
-  /** Stable connection identity, currently the OAuth grant ID (not an MCP transport session). */
+  /** Stable OAuth grant or Host Token identity, not an MCP transport session. */
   readonly connectionId: string;
   readonly scopes: readonly string[];
   readonly resource: string;
@@ -36,7 +38,8 @@ const GATEWAY_BUILTINS = new Set([
   "debate.read",
   "debate.send",
   "debate.wait",
-  "debate.stop"
+  "debate.stop",
+  ...Object.values(SAC_TOOL_NAMES)
 ]);
 /** Apply to both tools/list and dispatch, in addition to existing policy/capability checks.
  * source MUST come from the server registry, never from caller arguments or a name heuristic.

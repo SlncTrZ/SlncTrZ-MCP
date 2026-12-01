@@ -1,6 +1,6 @@
 # ADR-030: Owner-issued Host Tokens
 
-Status: Accepted by Owner on 2026-10-14. Source implementation; release and installed-client acceptance are separate gates.
+Status: Accepted by Owner on 2026-10-14. This records the v0.4.7 design. [ADR-031](adr-031-permanent-host-tokens-and-agents-chat.md) supersedes its lifetime and issuance rules in newer source.
 
 ## Context
 

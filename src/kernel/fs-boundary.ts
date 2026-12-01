@@ -13,7 +13,8 @@ const DENIED_DIRECTORY_NAMES = new Set([
   ".git",
   ".gnupg",
   ".kube",
-  ".ssh"
+  ".ssh",
+  "slnctrz_agents_chat"
 ]);
 
 const DENIED_FILE_NAMES = new Set([
@@ -23,7 +24,11 @@ const DENIED_FILE_NAMES = new Set([
   "id_dsa",
   "id_ecdsa",
   "id_ed25519",
-  "id_rsa"
+  "id_rsa",
+  "host-tokens.sqlite3",
+  "host-tokens.sqlite3-wal",
+  "host-tokens.sqlite3-shm",
+  "host-tokens.sqlite3-journal"
 ]);
 
 export type BoundaryErrorCode = "no_root" | "invalid_path" | "not_found" | "permission_denied";

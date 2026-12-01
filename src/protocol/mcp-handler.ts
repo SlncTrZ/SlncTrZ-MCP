@@ -9,6 +9,7 @@
 import type { AuthenticatedConnection, SurfaceProfile } from "../auth/connection-profile.js";
 import type { HarnessRuntime } from "../context/runtime.js";
 import type { DebateService } from "../debate/index.js";
+import type { SacStore } from "../sac/store.js";
 
 import {
   createMcpHandler,
@@ -34,6 +35,7 @@ export interface McpHandlerOptions {
   readonly harnessRuntime?: HarnessRuntime;
   readonly authenticatedConnection?: AuthenticatedConnection;
   readonly debateService?: DebateService;
+  readonly sacStore?: SacStore;
   readonly restrictSurfaceProfile?: (profile: SurfaceProfile) => AuthenticatedConnection;
 }
 
@@ -74,6 +76,7 @@ export function createGatewayMcpHandler(options: McpHandlerOptions = {}): McpHtt
         ...(options.taskRuntime === undefined ? {} : { taskRuntime: options.taskRuntime }),
         ...(options.harnessRuntime === undefined ? {} : { harnessRuntime: options.harnessRuntime }),
         ...(options.debateService === undefined ? {} : { debateService: options.debateService }),
+        ...(options.sacStore === undefined ? {} : { sacStore: options.sacStore }),
         ...(options.restrictSurfaceProfile === undefined
           ? {}
           : { restrictSurfaceProfile: options.restrictSurfaceProfile })

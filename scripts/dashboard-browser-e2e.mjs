@@ -265,7 +265,7 @@ try {
   sessionDelay = 0;
 
   workspaceFailure = true;
-  for (const path of ["/#mcp", "/usage", "/debate"]) {
+  for (const path of ["/#mcp", "/usage", "/agents-chat"]) {
     const start = requests.length;
     await navigate(path);
     await check(
@@ -289,7 +289,12 @@ try {
     "document.getElementById('workspace-name-feedback').hidden && document.getElementById('workspace-name').textContent===" +
       JSON.stringify(name)
   );
-  for (const path of ["/#mcp", "/usage", "/debate"]) {
+  await navigate("/debate");
+  await check(
+    "legacy Debate URL keeps Agents Chat and its turn-based view",
+    "document.querySelector('h1')?.textContent==='SlncTrZ Agents Chat' && document.getElementById('debate-list')!==null"
+  );
+  for (const path of ["/#mcp", "/usage", "/agents-chat"]) {
     await navigate(path);
     await checkFontFloor(path + " text floor");
     await check(
@@ -337,7 +342,7 @@ try {
       "document.getElementById('workspace-name').textContent===" + JSON.stringify(next)
     );
     delay = 0;
-    await navigate(path === "/debate" ? "/usage" : "/debate");
+    await navigate(path === "/agents-chat" ? "/usage" : "/agents-chat");
     await check(
       path + " cross-page persistence",
       "document.getElementById('workspace-name').textContent===" + JSON.stringify(next)
@@ -454,6 +459,10 @@ try {
     "tools list grows to available space",
     "getComputedStyle(document.getElementById('provider-drawer-tools')).maxHeight==='none'"
   );
+  await check(
+    "provider switch reports the persisted on state",
+    "document.getElementById('provider-action-disable').getAttribute('role')==='switch' && document.getElementById('provider-action-disable').getAttribute('aria-checked')==='true'"
+  );
   const patches = requests.filter((r) => r.method === "PATCH" && r.path.includes("/mcp/")).length;
   await click("provider-action-disable");
   await check(
@@ -468,10 +477,32 @@ try {
   });
   await click("provider-action-disable");
   await click("confirm-modal-confirm");
-  await client.poll("document.getElementById('provider-action-disable').textContent==='Enable'");
+  await client.poll(
+    "document.getElementById('provider-action-disable').getAttribute('aria-checked')==='false'"
+  );
   await check(
     "disable refreshes provider row",
     "document.querySelector('#mcp [data-status=disabled]')!==null"
+  );
+  mutationFailure = true;
+  await click("provider-action-disable");
+  await click("confirm-modal-confirm");
+  await client.poll(
+    "document.getElementById('provider-drawer-error').textContent.includes('Fixture action failed')"
+  );
+  await check(
+    "failed enable preserves the off state",
+    "document.getElementById('provider-action-disable').getAttribute('aria-checked')==='false'"
+  );
+  mutationFailure = false;
+  await click("provider-action-disable");
+  await click("confirm-modal-confirm");
+  await client.poll(
+    "document.getElementById('provider-action-disable').getAttribute('aria-checked')==='true'"
+  );
+  await check(
+    "enable refreshes the switch label",
+    "document.getElementById('provider-switch-state').textContent==='On'"
   );
   await click("provider-drawer-close");
   await open("B");
