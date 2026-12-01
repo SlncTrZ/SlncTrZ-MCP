@@ -1,5 +1,9 @@
 # Project Status
 
+## v0.4.9 live deployment checkpoint — 2026-12-01
+
+At 16:42 (+07), the production gateway was restarted on the signed Linux x64 release `v0.4.9`. The authenticated control plane reported running build `b8cf24e458bfa35ab76105b77b256069ba095a52`, matching the installed artifact. Authenticated `core.ping` passed over the public HTTPS endpoint, Owner health reported **8/8 providers Ready**, and `/agents-chat` served the expected page. The chat state directory and database were created with private permissions. No live mailbox send or end-to-end agent exchange was exercised. These are dated deployment observations, not a continuous availability claim.
+
 ## v0.4.9 published and promoted to Latest — 2026-12-01
 
 [v0.4.9](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/tag/v0.4.9) was built from `b8cf24e458bfa35ab76105b77b256069ba095a52`. The [release workflow](https://github.com/SlncTrZ/SlncTrZ-MCP/actions/runs/46615749604) passed **13/13 jobs**, including production dependency audit, Linux/Windows native identity, signed manifest, public clean User Install on both targets and installed Chromium Usage acceptance. The [source CI](https://github.com/SlncTrZ/SlncTrZ-MCP/actions/runs/46614692475) passed **5/5 jobs**. Approval was recorded under the same GitHub account that pushed the tag, not as independent signing-custody evidence. Publication does not attest to deployment on a particular live gateway.
