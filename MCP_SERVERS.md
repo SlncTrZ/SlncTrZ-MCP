@@ -1,7 +1,8 @@
 # MCP Server Management
 
-Downstream providers are optional owner-managed integrations. Their installed versions,
-tool counts and readiness come from runtime discovery, not this repository.
+Connect local STDIO and remote Streamable HTTP providers once, then make their tools available
+through the same gateway endpoint to authorized Web AI and coding clients. Providers are optional;
+installed versions, tool counts and readiness come from runtime discovery, not this repository.
 
 ## 1. Provider Setup & Discovery
 
@@ -14,11 +15,11 @@ tool counts and readiness come from runtime discovery, not this repository.
 4. Refresh discovery in your AI client and inspect `core.ping`. Use advertised tool names and
    schemas rather than guessing them from the provider's marketing name.
 
-From v0.4.3, select a provider to open its authenticated detail drawer. Test/Sync actions
-are guarded; Disable/Remove require confirmation. Workspace display names do not change
-provider identity or authorization.
+Select a provider to open its authenticated detail drawer. In v0.4.9, the **On/Off** switch
+controls availability for all clients without deleting their grants. Turning off and removing a
+provider require confirmation. Saved enablement does not mean the provider is ready.
 
-The pending v0.4.5 drawer displays observed `serverInfo` name/version, negotiated MCP
+The drawer displays observed `serverInfo` name/version, negotiated MCP
 protocol and observation time from startup or Test/Sync, not the configured manifest version.
 These are provider-reported observations, not independent binary attestation. Opening the
 drawer does not probe. Missing fields remain unknown; metadata/probe cache is process-local.
@@ -28,8 +29,8 @@ help calls. Local command paths can be revealed/hidden; argv/env remain excluded
 the accepted total, unchanged by filtering, and its list uses available panel height.
 
 Use the Owner Console MCP Servers panel to add a provider, test it, synchronize its catalog
-and enable/disable it. Check `core.ping` and refresh the client's advertised tool catalog after
-a change. A configured provider is not necessarily ready.
+or change its On/Off setting. Check `core.ping` and refresh the client's advertised tool catalog
+after a change.
 
 | Transport       | Gateway behavior                                                      | What must already exist                                          |
 | --------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------- |

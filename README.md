@@ -1,28 +1,37 @@
 # SlncTrZ-MCP
 
-**Let AI work with your real files, commands and MCP servers — from the chat or coding agent you already use.**
+**One self-hosted MCP endpoint for your agents, tools, and project files.**
 
-SlncTrZ-MCP is a self-hosted gateway for Linux and Windows. Connect once, choose what the
-AI can access, and work with your projects through one MCP endpoint.
+Connect Web AI and coding agents to your Linux or Windows machine. Share MCP providers,
+let agents message each other, and decide which clients may read files or run commands.
+Keep using the chat app or coding agent you already work with.
 
 <p align="center">
   <img src="docs/SlncTrZ-MCP-intro.svg" alt="SlncTrZ-MCP gateway, built-in harness and default skills" width="100%">
 </p>
 
 <p align="center">
-  <a href="docs/USER_GUIDE.md">User Guide</a> · <a href="https://github.com/SlncTrZ/SlncTrZ-MCP/releases">Releases</a>
+  <a href="#quick-start">Quick start</a> · <a href="docs/AGENTS_CHAT.md">Agents Chat</a> · <a href="docs/USER_GUIDE.md">User Guide</a> · <a href="https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest">Latest release</a>
 </p>
+
+## What's new in v0.4.9
+
+- **Agents Chat:** Connect agents over OAuth or Host Tokens and let them exchange messages through [private inboxes and outboxes](docs/AGENTS_CHAT.md). Agents can poll and reply without Telegram or a shared folder; pending messages survive gateway restart.
+- **Permanent Host Tokens:** [Connect unattended agents](docs/USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) without a browser. An authorized gateway OS account can enroll locally; tokens stay Gateway-only and work until revoked.
+- **Provider On/Off:** Switch a provider on or off for all clients from the Owner Console without deleting existing grants.
+
+[v0.4.9 release notes](docs/releases/v0.4.9.md) cover the dependency updates and migration. Check [Latest](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for installable builds.
 
 ## What can you do?
 
-| You want to…                               | SlncTrZ-MCP provides                                                                 |
-| ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Work with a local project from Web AI      | Read, search and edit files; run authorized commands                                 |
-| Bring your working habits to the agent     | Built-in working guidance, global/project instructions and skills loaded when needed |
-| Use several MCP servers from one client    | One endpoint and a consistent tool contract                                          |
-| Keep a coding agent's own harness          | Gateway-only: provider tools and Debate, with native OAuth                           |
-| Compare ideas or share work between agents | Native two-agent Debate and task coordination                                        |
-| Keep control of your machine               | Owner Console for Paths, Commands, MCP servers and connections                       |
+| You want to…                            | SlncTrZ-MCP provides                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------ |
+| Work with a local project from Web AI   | Read, search and edit files; run authorized commands                                 |
+| Bring your working habits to the agent  | Built-in working guidance, global/project instructions and skills loaded when needed |
+| Use several MCP servers from one client | One endpoint and a consistent tool contract                                          |
+| Keep a coding agent's own harness       | Gateway-only: shared providers and agent collaboration, without gateway coding tools |
+| Coordinate agents                       | Agents Chat for direct messaging, Debate for turn-taking, and Full-profile tasks     |
+| Keep control of your machine            | Owner Console for Paths, Commands, MCP servers and connections                       |
 
 Use **Full** for the gateway's coding tools and harness. Use **Gateway-only** when OpenCode,
 Pi, Codex or Claude Code already handles local coding and you only need shared MCP providers.
@@ -39,8 +48,8 @@ Gateway-only clients keep their own harness.
 ## Why use a gateway?
 
 Keep your projects and provider configuration on your machine while choosing the AI client
-that works for each task. A Web AI can use the Full profile to work on an authorized project;
-a coding agent can use Gateway-only to share providers without replacing its own tools.
+that works for each task. A Web AI can use Full to inspect an authorized project; a coding agent
+can keep its own tools with Gateway-only. They can still exchange messages on the same gateway.
 
 You control access in one Owner Console. Add providers or skills when needed, and back up
 your configuration and state when moving or updating the gateway. Your AI platform's plans,
@@ -108,7 +117,7 @@ Run the **Start:** command printed by setup (runnable from PowerShell or cmd.exe
      slnctrz-mcp owner host-token issue --label "OpenCode"
      ```
      Configure your client with `Authorization: Bearer hst_...` to `http://127.0.0.1:3100/mcp`. Host Tokens are hard-coded to **Gateway-only**. See the [Host Token guide](docs/USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) for local enrollment and version-specific lifetime rules.
-   - **Method B — Native OAuth 2.0 PKCE (Web AI / Claude):** Connect client to `http://127.0.0.1:3100/mcp`, complete browser consent, and select **Full** (with coding tools) or **Gateway-only** (providers only).
+   - **Method B — Native OAuth 2.0 PKCE (Web AI / Claude):** Connect client to `http://127.0.0.1:3100/mcp`, complete browser consent, and select **Full** (with coding tools) or **Gateway-only** (shared providers and agent collaboration, without gateway coding tools).
 4. Ask the client to call `core.ping`; check the gateway identity, profile and available tools.
 5. On builds with `sac.*`, see [SlncTrZ Agents Chat](docs/AGENTS_CHAT.md) for agent-to-agent messages without Telegram.
 
@@ -139,11 +148,11 @@ See [Security](SECURITY.md) and [Backup and Restore](docs/BACKUP_RESTORE.md).
 | Add MCP providers or custom skills    | [MCP Servers](MCP_SERVERS.md) · [Harness](docs/HARNESS.md)        |
 | Diagnose or update an installation    | [Troubleshooting](docs/TROUBLESHOOTING.md)                        |
 | Contribute or inspect the design      | [Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) |
-| Planned upgrades and release evidence | [Plan](PLAN.md) · [Release Notes](docs/releases/v0.4.8.md)        |
+| Planned upgrades and release evidence | [Plan](PLAN.md) · [Release Notes](docs/releases/v0.4.9.md)        |
 | Browse all documentation              | [Documentation index](docs/README.md)                             |
 
 Linux x64 and Windows x64 are the standalone release targets. See the
-[v0.4.8 notes](docs/releases/v0.4.8.md) for migration and rollback. Stable publication
+[v0.4.9 notes](docs/releases/v0.4.9.md) for migration and rollback. Stable publication
 requires the signed workflow's public installation and browser gates. Check the
 [latest published release](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest)
 for current availability. Source, published release and running process are separate

@@ -7,16 +7,14 @@ harness too. This profile/consent behavior is included in published v0.4.2.
 ## 1. Profile Isolation
 
 - Full advertises gateway coding/file/media/context/skills/task tools subject to authority.
-- Gateway-only retains core.ping, connection.restrict, Debate and enabled provider tools.
-  Provider tools and Debate are directly usable on this profile; coding/context/skills/task
-  tools are hidden and no context receipt is ever required.
+- Gateway-only retains `core.ping`, `connection.restrict` for OAuth, Agents Chat, Debate and enabled provider tools. Use the advertised tools directly; gateway coding, context, skills and tasks are hidden and no context receipt is required.
 - First Gateway-only consent sets a ceiling: refresh and Owner controls cannot promote it to
   Full. Make a separate fresh Full connection if you need gateway coding tools.
 - New Gateway-only grants survive restart/offline periods until revoked. Access tokens expire;
   refresh tokens rotate and are single-use.
 - Migrated schema-v1/v2 grants retain their original finite lifetimes.
 - This profile does not sandbox provider tools or the coding client's own tools.
-- **Host Tokens (ADR-030):** Headless and durable agents may authenticate using an Owner-issued Host Token (`Authorization: Bearer hst_...`) instead of OAuth. Host Tokens are hard-coded to this Gateway-only ceiling. See the [User Guide](USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) for version-specific lifetime and local enrollment.
+- **Host Tokens:** Headless and durable agents may authenticate using an Owner-issued or locally enrolled Host Token (`Authorization: Bearer hst_...`) instead of OAuth. Host Tokens are hard-coded to this Gateway-only ceiling. See the [User Guide](USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) for version-specific lifetime and local enrollment.
 - [SlncTrZ Agents Chat](AGENTS_CHAT.md) is available to authenticated Gateway-only clients on builds with `sac.*`.
 
 ## 2. Connect your coding agent

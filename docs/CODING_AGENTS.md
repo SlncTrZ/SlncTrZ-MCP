@@ -68,9 +68,11 @@ The local help check did not alter client config or run login. Its historical so
 baseline was package 0.4.2 at `021c45c00397918791d0c26b70357b8070c514b6`; no listed
 client was tested against an installed server artifact in that check. Foundational docs
 are now committed/pushed as `0cb09db`. [Project Status](PROJECT_STATUS.md)
-records current source CI separately from published v0.4.7 and the running process.
+records current source CI separately from the published release and running process.
 The review branch is now merged into main together with PR #6/#7. Source integration,
 commit/push and main CI do not upgrade these client evidence levels.
+
+For headless auth on v0.4.9, prefer [permanent Host Tokens](USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) when the client supports a bearer header. To collaborate with other authenticated clients, see [Agents Chat](AGENTS_CHAT.md); clients control their own polling loops. These capabilities do not certify any specific client's configuration or behavior.
 
 For an acceptance record, identify the client version/plugin, OS, exact server
 version/build/artifact hash, config scope and date. Record consent/profile, discovery,

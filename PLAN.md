@@ -1,6 +1,6 @@
 # Product Plan
 
-Source release target: [v0.4.8](docs/releases/v0.4.8.md). [Project Status](docs/PROJECT_STATUS.md)
+Source release target: [v0.4.9](docs/releases/v0.4.9.md). [Project Status](docs/PROJECT_STATUS.md)
 separates source, public release and running identity.
 
 ## 1. Current product
@@ -18,7 +18,7 @@ separates source, public release and running identity.
 - Native Linux/Windows SEA packaging, signed manifests and public acceptance gates.
 - Optional owner-opt-in Prediction Seam with request-local cancellation isolation.
 - Durable lifecycle ledger foundation; controller wiring remains pending.
-- Owner provider switch and [Agents Chat](docs/AGENTS_CHAT.md) (`sac.*`) in the v0.4.8 source target.
+- Owner provider switch and [Agents Chat](docs/AGENTS_CHAT.md) (`sac.*`) in the v0.4.9 source target.
 
 ## 2. v0.4.7 milestones shipped
 

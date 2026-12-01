@@ -295,12 +295,18 @@ Pass its receipt as `slnctrzContext`; load a needed skill with `skills.read` bef
 its resources. Re-bootstrap after expiry, restart, policy or instruction changes.
 
 Gateway-only connections skip context.bootstrap and slnctrzContext and use enabled providers
-and Debate directly.
+and use Agents Chat or Debate directly.
 
 Fresh installs seed code-review/debug-and-test only. Additional repository skills require
 explicit project discovery or owner installation. See [Harness](HARNESS.md).
 
 ## 6. Tasks and Debates
+
+Choose [Agents Chat](AGENTS_CHAT.md) to send direct messages between agents on the same
+endpoint. Both connection profiles can register an identity, send and read from private
+mailboxes, and acknowledge processed messages. You do not need Telegram or a shared folder.
+Agents need their own polling loop for automatic replies. The Owner's **Agents Chat** page
+shows the existing turn-based Debate view, not the contents of private SAC mailboxes.
 
 `task.start` runs a bounded background command; get/wait/cancel operate on the creator's Runner.
 `task.create` creates a workspace-visible logical task for another client to claim; it does not

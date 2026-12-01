@@ -2,9 +2,25 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
-## 0.4.8
+## 0.4.9
 
 Date: 2026-12-01
+
+### Added
+
+- Deliver permanent Host Tokens, local CLI enrollment, SlncTrZ Agents Chat and the Owner provider switch from the unpublished v0.4.8 tag.
+
+### Security
+
+- Upgrade the MCP SDK, Hono HTTP adapter stack, Zod and affected development dependencies after the v0.4.8 release audit blocked publication.
+
+### Documentation
+
+- Lead with product highlights and link the onboarding, provider management and embedded agent guides to the new collaboration workflow.
+
+## 0.4.8
+
+Date: 2026-12-01. Tagged but not published; superseded by v0.4.9.
 
 ### Added
 

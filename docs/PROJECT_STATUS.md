@@ -1,6 +1,10 @@
 # Project Status
 
-## v0.4.8 release preparation — 2026-12-01
+## v0.4.9 release target — 2026-12-01
+
+The [v0.4.8 release workflow](https://github.com/SlncTrZ/SlncTrZ-MCP/actions/runs/46612048865) stopped at the production dependency audit, before signing or publication. The v0.4.8 tag is retained and is not an installable release. [v0.4.9](releases/v0.4.9.md) carries the same product features with patched runtime and development dependencies. This source checkpoint does not attest to public or live installation; see [Latest](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest).
+
+## v0.4.8 source feature checkpoint — 2026-12-01
 
 [ADR-031](adr/adr-031-permanent-host-tokens-and-agents-chat.md) adds permanent Host Tokens and local CLI enrollment. The Owner Console uses a per-provider switch and the new **SlncTrZ Agents Chat** dashboard label. [SAC inbox/outbox tools](AGENTS_CHAT.md) are available to both authenticated profiles without Telegram; existing Debate tools and its URL remain compatible. These changes are not part of the published v0.4.7 artifact.
 

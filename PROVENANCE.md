@@ -28,10 +28,10 @@ Snapshot from the locked dependency tree for the 0.4.x release line:
 
 | Package                        | Locked version | License | Purpose                           |
 | ------------------------------ | -------------: | ------- | --------------------------------- |
-| `@modelcontextprotocol/node`   |          2.0.0 | MIT     | Node MCP HTTP/runtime integration |
-| `@modelcontextprotocol/server` |          2.0.0 | MIT     | MCP server/protocol primitives    |
+| `@modelcontextprotocol/node`   |          2.1.2 | MIT     | Node MCP HTTP/runtime integration |
+| `@modelcontextprotocol/server` |          2.4.0 | MIT     | MCP server/protocol primitives    |
 | `yaml`                         |          2.9.0 | ISC     | Agent Skills YAML frontmatter     |
-| `zod`                          |          4.4.3 | MIT     | Runtime schema validation         |
+| `zod`                          |          4.6.7 | MIT     | Runtime schema validation         |
 
 The `yaml` and `zod` runtime dependencies are part of the shipped bundle and must not be omitted
 from license/provenance review.
@@ -42,10 +42,10 @@ from license/provenance review.
 | --------------------- | -------------: | ------------ | ---------------------------------------------------- |
 | `typescript`          |          6.0.3 | Apache-2.0   | compiler/typechecking                                |
 | `@types/node`         |         26.3.0 | MIT          | Node type definitions                                |
-| `vitest`              |         4.1.11 | MIT          | unit/conformance tests                               |
-| `@vitest/coverage-v8` |         4.1.11 | MIT          | coverage                                             |
-| `eslint`              |         10.9.1 | MIT          | lint                                                 |
-| `typescript-eslint`   |         8.68.0 | MIT          | TypeScript lint rules                                |
+| `vitest`              |         4.1.12 | MIT          | unit/conformance tests                               |
+| `@vitest/coverage-v8` |         4.1.12 | MIT          | coverage                                             |
+| `eslint`              |        10.16.0 | MIT          | lint                                                 |
+| `typescript-eslint`   |         8.74.0 | MIT          | TypeScript lint rules                                |
 | `prettier`            |          3.9.6 | MIT          | formatting                                           |
 | `esbuild`             |         0.28.2 | MIT          | standalone bundle                                    |
 | `source-map-js`       |          1.2.2 | BSD-3-Clause | transitive dev sourcemaps; GHSA-68fv-2mgg-jv7q patch |

@@ -2,7 +2,7 @@
 
 The gateway gives authenticated Web AI and coding clients owner-controlled access to one
 Linux or Windows account. This guide describes the source contract, including the
-post-v0.4.7 [ADR-031](docs/adr/adr-031-permanent-host-tokens-and-agents-chat.md) changes.
+v0.4.9 [ADR-031](docs/adr/adr-031-permanent-host-tokens-and-agents-chat.md) changes.
 Publication and runtime observations are separate facts in
 [Project Status](docs/PROJECT_STATUS.md).
 
@@ -49,7 +49,7 @@ allowing a shell/interpreter gives that executable the OS account's powers. Auto
 uses that account's authority directly. Neither mode supplies an OS sandbox or silent elevation.
 
 Full exposes available coding/context/task surfaces. Gateway-only hides those surfaces and
-retains `core.ping`, `connection.restrict`, Debate and enabled provider tools. Provider authority
+retains `core.ping`, `connection.restrict` for OAuth, Agents Chat, Debate and enabled provider tools. Provider authority
 is a separate boundary; hiding gateway tools does not sandbox a provider. Gateway-only
 provider calls do not expose or require `context.bootstrap`; Full guarded calls retain receipts.
 
