@@ -1,13 +1,13 @@
 # Product Plan
 
-Published baseline: v0.4.7 promoted Latest on 2026-10-15. [Project Status](docs/PROJECT_STATUS.md)
+Source release target: [v0.4.8](docs/releases/v0.4.8.md). [Project Status](docs/PROJECT_STATUS.md)
 separates source, public release and running identity.
 
 ## 1. Current product
 
 - Owner-controlled Linux/Windows gateway, OAuth PKCE, Owner Console, Paths and Commands.
 - Full and Gateway-only profiles; first-consent selection and durable Gateway-only grants.
-- Owner-issued Host Tokens (ADR-030) with 256-bit entropy, 15-day inactivity deletion, and hard-coded Gateway-only ceiling.
+- Permanent Host Tokens with 256-bit entropy, local CLI enrollment and a hard-coded Gateway-only ceiling (ADR-031).
 - Dynamic Client Registry Hot Reload (A4) and Provider Credential Health (A5).
 - Meta-refresh document consent completion with restrictive CSP for Chromium redirect compatibility.
 - Gateway-only provider calls need no gateway context receipt; Full guards remain enforced.
@@ -18,7 +18,7 @@ separates source, public release and running identity.
 - Native Linux/Windows SEA packaging, signed manifests and public acceptance gates.
 - Optional owner-opt-in Prediction Seam with request-local cancellation isolation.
 - Durable lifecycle ledger foundation; controller wiring remains pending.
-- Post-v0.4.7 source: permanent locally enrolled Host Tokens, an Owner provider switch, and [Agents Chat](docs/AGENTS_CHAT.md) (`sac.*`). These changes are not part of the published v0.4.7 artifact.
+- Owner provider switch and [Agents Chat](docs/AGENTS_CHAT.md) (`sac.*`) in the v0.4.8 source target.
 
 ## 2. v0.4.7 milestones shipped
 

@@ -2,7 +2,11 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
-## Unreleased
+## 0.4.8
+
+Date: 2026-12-01
+
+### Added
 
 - Add local CLI enrollment for permanent, revocable Gateway-only Host Tokens (ADR-031). Existing still-valid credentials migrate unchanged; legacy rollback cannot use the migrated credentials.
 - Add durable SlncTrZ Agents Chat (`sac.*`) for authenticated clients, with private inbox/outbox, bounded polling, acknowledgements and retry deduplication. Keep the Debate API and `/debate` URL compatible.

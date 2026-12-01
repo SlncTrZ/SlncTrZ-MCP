@@ -8,6 +8,7 @@ everyday use. Technical references explain the implementation without replacing 
 | Install and connect your first client         | [User Guide](USER_GUIDE.md)                                                                              |
 | Connect a coding agent with native OAuth      | [Gateway-only](GATEWAY_ONLY.md)                                                                          |
 | Set up HTTPS or a service                     | [Deployment](DEPLOYMENT.md)                                                                              |
+| Connect agents through private mailboxes      | [SlncTrZ Agents Chat](AGENTS_CHAT.md)                                                                    |
 | Add a provider                                | [MCP Servers](../MCP_SERVERS.md)                                                                         |
 | Add instructions or custom skills             | [Harness](HARNESS.md)                                                                                    |
 | Integrate a Full coding harness               | [Coding Agents](CODING_AGENTS.md)                                                                        |
@@ -24,9 +25,8 @@ everyday use. Technical references explain the implementation without replacing 
 | Inspect lifecycle ledger wiring               | [Lifecycle Wiring](LIFECYCLE_WIRING.md)                                                                  |
 | Give an agent operational guidance            | [Model Guide](MODEL_GUIDE.md)                                                                            |
 
-Current guides were reconciled on 2026-10-15 against published v0.4.7.
-[v0.4.7 notes](releases/v0.4.7.md) describe the active release;
-check [published releases](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for availability. Start with the [OS installation steps](USER_GUIDE.md#1-installation--endpoints),
+[v0.4.8 notes](releases/v0.4.8.md) document the current source target and migration.
+Check [published releases](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for availability. Start with the [OS installation steps](USER_GUIDE.md#1-installation--endpoints),
 then [AI Web](USER_GUIDE.md#connect-an-ai-web-client) or [coding-agent recipes](GATEWAY_ONLY.md).
 The [client evidence matrix](CODING_AGENTS.md#client-evidence-matrix) marks help checks and
 documentation recipes separately from end-to-end acceptance.

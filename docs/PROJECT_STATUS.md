@@ -1,10 +1,10 @@
 # Project Status
 
-## Post-v0.4.7 source changes — 2026-12-01
+## v0.4.8 release preparation — 2026-12-01
 
 [ADR-031](adr/adr-031-permanent-host-tokens-and-agents-chat.md) adds permanent Host Tokens and local CLI enrollment. The Owner Console uses a per-provider switch and the new **SlncTrZ Agents Chat** dashboard label. [SAC inbox/outbox tools](AGENTS_CHAT.md) are available to both authenticated profiles without Telegram; existing Debate tools and its URL remain compatible. These changes are not part of the published v0.4.7 artifact.
 
-Windows Node 24 source QA: 921 passed, 30 skipped; dashboard Chromium source acceptance: 87/87. Linux, signed native installation and production deployment are separate gates.
+Windows Node 24 source QA: 921 passed, 30 skipped; dashboard Chromium source acceptance: 87/87. [Feature commit CI](https://github.com/SlncTrZ/SlncTrZ-MCP/actions/runs/46601520192) passed 5/5, including Linux Node 22/24 and native Windows. The exact release commit, signing, public installs and installed browser gates are separate. See the [v0.4.8 notes](releases/v0.4.8.md).
 
 ## SlncTrZ-MCP v0.4.7 Released & Promoted to Latest — 2026-10-15
 
@@ -103,7 +103,7 @@ Snapshot: 2026-10-10, accumulating changes for a deferred v0.4.5 release. This i
 
 ## Source, release and runtime
 
-- Package version is 0.4.7; [release notes](releases/v0.4.7.md) describe Host Tokens (ADR-030), Client Reload (A4), Credential Health (A5) and Linux systemd documentation.
+- At the v0.4.7 checkpoint, the package version was 0.4.7; [those release notes](releases/v0.4.7.md) describe the original Host Tokens, Client Reload, Credential Health and Linux systemd documentation.
 - Latest stable published release is [v0.4.7](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/tag/v0.4.7), release commit `dd1ad85e4b15f89e9d89510683f94e942e76285d`. [Release run 38669913467](https://github.com/SlncTrZ/SlncTrZ-MCP/actions/runs/38669913467) passed native builds/identity, protected signing, public Linux/Windows User Install, Chromium acceptance and promotion.
 - Live Gateway-only reachability was checked; exact running build identity was not established by that probe. Source/release operations do not update or restart the live gateway.
 
@@ -130,7 +130,7 @@ The version/docs-only preparation commit `444edb3627bbe2d13aef7e0ce5d88e24eb215c
 
 ## Remaining field acceptance
 
-1. Install the published release on live with coherent state/config backup and post-restart identity checks.
+1. For a new deployment, back up coherent state/config and verify exact installed and running build identity after restart. The previous v0.4.7 deployment observation is not a current live check.
 2. Record named real-client OAuth/Gateway-only consent, discovery, refresh, reconnect and revoke.
 3. Verify live service/keyring credentials; use a disposable host for destructive service/uninstall fixtures.
 4. Record independent signing-custody evidence where such a claim is made.

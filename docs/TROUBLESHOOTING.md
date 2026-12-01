@@ -1,8 +1,6 @@
 # Troubleshooting Guide
 
-Start with the symptom, then check the running artifact and profile. Stable baseline:
-v0.4.7 promoted Latest on 2026-10-15. A source version alone does
-not identify an installed process or prove a fix is deployed.
+Start with the symptom, then check the running artifact and profile. Check [Latest](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for the current published release. A source version does not identify an installed process or prove a fix is deployed.
 
 ## 1. Version Mismatch
 
@@ -155,7 +153,7 @@ production cookie defect was established. Do not weaken cookie/CSRF policy to hi
 
 On pre-v0.4.5 builds with the optional seam enabled, a one-second learning deadline can trigger
 shared CyberBrain restart, and pre-dispatch/queued cancellation can be recorded as
-contradicted. Disable `SLNCTRZ_PREDICTION_SEAM_ENABLED` or update to v0.4.5+ (including current v0.4.7).
+contradicted. Disable `SLNCTRZ_PREDICTION_SEAM_ENABLED` or update to v0.4.5 or newer.
 
 From v0.4.5 onwards, learning-deadline cancellation does not create a shared
 provider recovery incident, restart or quarantine; cancelled calls resolve indeterminate.
