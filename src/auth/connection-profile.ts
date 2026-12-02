@@ -34,6 +34,7 @@ const GATEWAY_BUILTINS = new Set([
   "core.ping",
   "connection.restrict",
   "debate.create",
+  "debate.list",
   "debate.join",
   "debate.read",
   "debate.send",

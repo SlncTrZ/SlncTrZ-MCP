@@ -27,6 +27,7 @@ export interface DebateSnapshot {
   readonly status: DebateStatus;
   readonly sequence: number;
   readonly maxTurns: number;
+  readonly maxParticipants: number;
   readonly completedTurns: number;
   readonly finalizerRole: DebateParticipantRole;
   readonly finalizerParticipantId: string | null;
@@ -50,6 +51,7 @@ export interface DebateListItem {
   readonly status: DebateStatus;
   readonly sequence: number;
   readonly maxTurns: number;
+  readonly maxParticipants: number;
   readonly completedTurns: number;
   readonly finalizerParticipantId: string | null;
   readonly currentParticipantId: string | null;
@@ -80,7 +82,22 @@ export interface DebateCreateInput {
   readonly nickname: string;
   readonly connectionId: string;
   readonly maxTurns: number;
+  readonly maxParticipants?: number;
   readonly finalizerRole: DebateParticipantRole;
+}
+
+export interface DebateOwnerCreateInput {
+  readonly topic: string;
+  readonly maxTurns: number;
+  readonly maxParticipants?: number;
+  readonly finalizerRole?: DebateParticipantRole;
+}
+
+export type DebateListFilterStatus = "open" | "waiting" | "active" | "all";
+
+export interface DebateListInput {
+  readonly status?: DebateListFilterStatus;
+  readonly limit?: number;
 }
 
 export interface DebateJoinInput {
@@ -144,6 +161,8 @@ export interface DebateServiceOptions {
 
 export interface DebateService {
   create(input: Readonly<DebateCreateInput>): DebateCreateResult;
+  createAsOwner(input: Readonly<DebateOwnerCreateInput>): DebateSnapshot;
+  list(input?: Readonly<DebateListInput>): readonly DebateListItem[];
   join(input: Readonly<DebateJoinInput>): DebateJoinResult;
   read(input: Readonly<DebateReadInput>): DebateSnapshot;
   send(input: Readonly<DebateSendInput>): DebateSendResult;

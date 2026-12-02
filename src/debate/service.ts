@@ -8,14 +8,18 @@ import type {
   DebateCreateResult,
   DebateJoinInput,
   DebateJoinResult,
+  DebateListFilterStatus,
+  DebateListInput,
   DebateListItem,
   DebateMemberAuth,
+  DebateOwnerCreateInput,
   DebateReadInput,
   DebateSendInput,
   DebateSendResult,
   DebateService,
   DebateServiceOptions,
   DebateSnapshot,
+  DebateStatus,
   DebateStopInput,
   DebateWaitInput,
   DebateWaitResult
@@ -28,6 +32,9 @@ export const DEFAULT_DEBATE_REQUEST_WAIT_MS = 20_000;
 export const MAX_DEBATE_REQUEST_WAIT_MS = DEFAULT_DEBATE_REQUEST_WAIT_MS;
 export const MIN_DEBATE_TURNS = 3;
 export const MAX_DEBATE_TURNS = 64;
+export const MIN_DEBATE_PARTICIPANTS = 2;
+export const MAX_DEBATE_PARTICIPANTS = 10;
+export const DEFAULT_DEBATE_PARTICIPANTS = 2;
 
 const MAX_TOPIC_CHARS = 4_096;
 const MAX_NICKNAME_CHARS = 80;
@@ -88,6 +95,24 @@ function validateAuth(auth: DebateMemberAuth): DebateMemberAuth {
 function requestWaitDuration(input: number | undefined, configured: number): number {
   if (input === undefined) return configured;
   return safeInteger(input, "maxWaitMs", 1, configured);
+}
+
+function participantSeats(value: number | undefined): number {
+  if (value === undefined) return DEFAULT_DEBATE_PARTICIPANTS;
+  return safeInteger(value, "maxParticipants", MIN_DEBATE_PARTICIPANTS, MAX_DEBATE_PARTICIPANTS);
+}
+
+function statusesForFilter(filter: DebateListFilterStatus): readonly DebateStatus[] {
+  switch (filter) {
+    case "waiting":
+      return ["waiting"];
+    case "active":
+      return ["active"];
+    case "all":
+      return ["waiting", "active", "paused_timeout", "stopped", "completed"];
+    default:
+      return ["waiting", "active", "paused_timeout"];
+  }
 }
 
 function waitActionable(
@@ -197,6 +222,7 @@ export function createDebateService(
       const nickname = boundedText(input.nickname, "nickname", MAX_NICKNAME_CHARS);
       const connectionId = boundedText(input.connectionId, "connectionId", MAX_CONNECTION_ID_CHARS);
       const maxTurns = safeInteger(input.maxTurns, "maxTurns", MIN_DEBATE_TURNS, MAX_DEBATE_TURNS);
+      const maxParticipants = participantSeats(input.maxParticipants);
       if (input.finalizerRole !== "creator" && input.finalizerRole !== "joiner") {
         invalid("finalizerRole must be creator or joiner");
       }
@@ -212,6 +238,7 @@ export function createDebateService(
         connectionId,
         membershipHash: digest(credential),
         maxTurns,
+        maxParticipants,
         finalizerRole: input.finalizerRole,
         now: nowIso
       });
@@ -219,6 +246,43 @@ export function createDebateService(
         debate,
         membership: Object.freeze({ participantId, membershipCredential: credential })
       });
+    },
+
+    createAsOwner(input: Readonly<DebateOwnerCreateInput>): DebateSnapshot {
+      ensureOpen();
+      const topic = boundedText(input.topic, "topic", MAX_TOPIC_CHARS);
+      const maxTurns = safeInteger(input.maxTurns, "maxTurns", MIN_DEBATE_TURNS, MAX_DEBATE_TURNS);
+      const maxParticipants = participantSeats(input.maxParticipants);
+      const finalizerRole = input.finalizerRole ?? "joiner";
+      if (finalizerRole !== "creator" && finalizerRole !== "joiner") {
+        invalid("finalizerRole must be creator or joiner");
+      }
+      const debate = store.createAsOwner({
+        debateId: boundedText(id(), "generated debateId", MAX_ID_CHARS),
+        topic,
+        maxTurns,
+        maxParticipants,
+        finalizerRole,
+        now: iso(now())
+      });
+      waiters.notify(debate.debateId);
+      return debate;
+    },
+
+    list(input: Readonly<DebateListInput> = {}): readonly DebateListItem[] {
+      ensureOpen();
+      const filter: DebateListFilterStatus = input.status ?? "open";
+      if (
+        filter !== "open" &&
+        filter !== "waiting" &&
+        filter !== "active" &&
+        filter !== "all"
+      ) {
+        invalid("status must be open, waiting, active or all");
+      }
+      const limit = safeInteger(input.limit ?? 50, "limit", 1, 200);
+      const nowMs = now();
+      return store.listByStatus(nowMs, iso(nowMs), statusesForFilter(filter), limit);
     },
 
     join(input: Readonly<DebateJoinInput>): DebateJoinResult {

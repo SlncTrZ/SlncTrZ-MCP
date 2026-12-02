@@ -658,7 +658,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       {
         title: "Create Debate",
         description:
-          "Create a durable two-participant Debate and receive an opaque membership credential.",
+          "Create a durable Debate (2-10 agent seats) and receive an opaque membership credential.",
         annotations: {
           readOnlyHint: false,
           destructiveHint: false,
@@ -670,6 +670,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
             topic: z.string().min(1),
             nickname: z.string().min(1),
             maxTurns: z.number().int().min(3).max(64),
+            maxParticipants: z.number().int().min(2).max(10).optional(),
             finalizerRole: z.enum(["creator", "joiner"])
           })
           .strict()
@@ -682,6 +683,9 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
               nickname: args.nickname,
               connectionId: debateConnection.connectionId,
               maxTurns: args.maxTurns,
+              ...(args.maxParticipants === undefined
+                ? {}
+                : { maxParticipants: args.maxParticipants }),
               finalizerRole: args.finalizerRole
             });
             return {
@@ -696,10 +700,47 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     );
 
     registerBuiltinTool(
+      "debate.list",
+      {
+        title: "List Debates",
+        description:
+          "List Debates by status so an agent can discover an Owner-created topic and join it. Defaults to open (waiting, active, paused_timeout).",
+        annotations: {
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false
+        },
+        inputSchema: z
+          .object({
+            status: z.enum(["open", "waiting", "active", "all"]).optional(),
+            limit: z.number().int().min(1).max(200).optional()
+          })
+          .strict()
+      },
+      async (args) =>
+        observeToolInvocation(options.metrics, async () => {
+          try {
+            const debates = debateService.list({
+              ...(args.status === undefined ? {} : { status: args.status }),
+              ...(args.limit === undefined ? {} : { limit: args.limit })
+            });
+            return {
+              content: [{ type: "text" as const, text: JSON.stringify({ debates }) }],
+              structuredContent: { debates: [...debates] }
+            };
+          } catch (error) {
+            if (error instanceof DebateError) return debateErrorResult(error);
+            throw error;
+          }
+        })
+    );
+
+    registerBuiltinTool(
       "debate.join",
       {
         title: "Join Debate",
-        description: "Join a waiting Debate as its second connection-bound participant.",
+        description: "Join a Debate as another connection-bound participant while seats remain.",
         annotations: {
           readOnlyHint: false,
           destructiveHint: false,

@@ -374,7 +374,12 @@ export function createOwnerWebConsole(options: {
     Partial<Pick<OwnerConnectionService, "setResultDelivery">>;
   readonly debates?: Pick<
     DebateService,
-    "listForOwner" | "readForOwner" | "stopAsOwner" | "resumeAsOwner" | "deleteAsOwner"
+    | "createAsOwner"
+    | "listForOwner"
+    | "readForOwner"
+    | "stopAsOwner"
+    | "resumeAsOwner"
+    | "deleteAsOwner"
   >;
   readonly secureCookies?: boolean;
   readonly usage?: UsageReader;
@@ -855,6 +860,49 @@ export function createOwnerWebConsole(options: {
           return true;
         }
         sendJson(res, 200, { debates: options.debates.listForOwner() });
+        return true;
+      }
+      if (pathname === "/owner/api/debates" && method === "POST") {
+        if (!requireCsrf(req, res, session)) return true;
+        if (options.debates === undefined) {
+          sendJson(res, 503, {
+            error: { code: "debate_unavailable", message: "Debate service is unavailable" }
+          });
+          return true;
+        }
+        const body = (await readBoundedJson(req, MAX_BODY_BYTES)) as {
+          topic?: unknown;
+          maxTurns?: unknown;
+          maxParticipants?: unknown;
+        };
+        if (typeof body.topic !== "string" || body.topic.trim().length === 0) {
+          sendJson(res, 400, {
+            error: { code: "invalid_topic", message: "Topic is required" }
+          });
+          return true;
+        }
+        const maxTurns = typeof body.maxTurns === "number" ? body.maxTurns : 6;
+        const maxParticipants =
+          typeof body.maxParticipants === "number" ? body.maxParticipants : 2;
+        try {
+          sendJson(
+            res,
+            201,
+            options.debates.createAsOwner({
+              topic: body.topic,
+              maxTurns,
+              maxParticipants,
+              finalizerRole: "joiner"
+            })
+          );
+        } catch (error) {
+          if (error instanceof DebateError) {
+            const status = error.code === "invalid_input" ? 400 : 409;
+            sendJson(res, status, { error: { code: error.code, message: error.message } });
+            return true;
+          }
+          throw error;
+        }
         return true;
       }
       if (pathname.startsWith("/owner/api/debates/")) {

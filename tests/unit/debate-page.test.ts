@@ -271,6 +271,22 @@ describe("Debate owner page foundation", () => {
     expect(element("page-error").textContent).toBe("");
   });
 
+  it("publishes Owner topics for multi-agent debate and no longer disclaims SAC ownership", () => {
+    const html = debatePageHtml();
+
+    expect(html).not.toContain("not private SAC messages");
+    expect(html).toContain('id="new-debate-action"');
+    expect(html).toContain('id="composer" class="composer hidden"');
+    expect(html).toContain('id="new-topic"');
+    expect(html).toContain('id="new-participants" type="number" min="2" max="10"');
+    expect(html).toContain('id="new-turns" type="number" min="3" max="64"');
+    expect(html).toContain('id="create-debate-action"');
+    expect(html).toContain('id="seats"');
+    expect(html).toContain("maxParticipants");
+    expect(html).toContain("debate.list");
+    expect(html).toContain("method:'POST'");
+  });
+
   it("keeps browser refresh bounded and reconnects from the last observed sequence", () => {
     const html = debatePageHtml();
     const debateScript = html.split("<script>\n")[1]?.split("\n</script>")[0] ?? "";

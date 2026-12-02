@@ -166,7 +166,7 @@ describe("bootstrap lifecycle", () => {
     for (const [path, user_version] of [
       // Rotation history is additive; live credentials retain the v3 rollback contract.
       [oauthPath, 3],
-      [debatePath, 1]
+      [debatePath, 2]
     ] as const) {
       const database = new DatabaseSync(path, { readOnly: true });
       expect(database.prepare("PRAGMA user_version").get()).toMatchObject({ user_version });

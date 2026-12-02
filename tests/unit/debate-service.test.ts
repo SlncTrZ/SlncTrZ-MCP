@@ -228,7 +228,7 @@ describe("durable Debate service", () => {
     secondRestart.close();
 
     const database = new DatabaseSync(path, { readOnly: true });
-    expect(database.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 1 });
+    expect(database.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 2 });
     database.close();
   });
 
@@ -975,6 +975,128 @@ describe("durable Debate service", () => {
     });
     expect(service.listForOwner().map((item) => item.debateId)).toEqual([]);
 
+    service.close();
+  });
+
+  it("admits more than two agents up to the seat budget and rotates turns in join order", async () => {
+    const path = await databasePath();
+    const ids = ["debate-m", "p-a", "p-b", "p-c", "p-d"];
+    const service = createDebateService(path, { id: () => ids.shift() ?? "unexpected-id" });
+
+    const created = service.create({
+      topic: "Three-agent round table",
+      nickname: "Alpha",
+      connectionId: "grant-a",
+      maxTurns: 6,
+      maxParticipants: 3,
+      finalizerRole: "creator"
+    });
+    expect(created.debate.maxParticipants).toBe(3);
+
+    const joinedB = service.join({
+      debateId: created.debate.debateId,
+      nickname: "Beta",
+      connectionId: "grant-b"
+    });
+    expect(joinedB.debate.status).toBe("active");
+    expect(joinedB.debate.currentParticipantId).toBe("p-a");
+
+    const joinedC = service.join({
+      debateId: created.debate.debateId,
+      nickname: "Gamma",
+      connectionId: "grant-c"
+    });
+    expect(joinedC.debate.status).toBe("active");
+    expect(joinedC.debate.participants.map((p) => p.participantId)).toEqual(["p-a", "p-b", "p-c"]);
+
+    expectDebateError(
+      () =>
+        service.join({
+          debateId: created.debate.debateId,
+          nickname: "Delta",
+          connectionId: "grant-d"
+        }),
+      "debate_already_joined"
+    );
+    expectDebateError(
+      () =>
+        service.join({
+          debateId: created.debate.debateId,
+          nickname: "Beta again",
+          connectionId: "grant-b"
+        }),
+      "same_connection_not_allowed"
+    );
+
+    const auths: Record<string, DebateMemberAuth> = {
+      "p-a": auth(created.debate.debateId, "p-a", created.membership.membershipCredential, "grant-a"),
+      "p-b": auth(created.debate.debateId, "p-b", joinedB.membership.membershipCredential, "grant-b"),
+      "p-c": auth(created.debate.debateId, "p-c", joinedC.membership.membershipCredential, "grant-c")
+    };
+    const memberAuth = (participantId: string): DebateMemberAuth => {
+      const found = auths[participantId];
+      if (found === undefined) throw new Error(`missing auth for ${participantId}`);
+      return found;
+    };
+    const speak = (participantId: string, expectedSequence: number) => {
+      service.read({ auth: memberAuth(participantId) });
+      return service.send({
+        auth: memberAuth(participantId),
+        expectedSequence,
+        expectedTurnParticipantId: participantId,
+        clientMessageId: `${participantId}-${expectedSequence}`,
+        content: `${participantId} speaks`
+      });
+    };
+
+    expect(speak("p-a", 0).debate.currentParticipantId).toBe("p-b");
+    expect(speak("p-b", 1).debate.currentParticipantId).toBe("p-c");
+    expect(speak("p-c", 2).debate.currentParticipantId).toBe("p-a");
+    service.close();
+  });
+
+  it("publishes Owner-authored topics that agents discover through list and then join", async () => {
+    const path = await databasePath();
+    const ids = ["debate-owner", "p-1", "p-2"];
+    const service = createDebateService(path, { id: () => ids.shift() ?? "unexpected-id" });
+
+    const topic = service.createAsOwner({ topic: "Owner topic", maxTurns: 5, maxParticipants: 4 });
+    expect(topic.status).toBe("waiting");
+    expect(topic.maxParticipants).toBe(4);
+    expect(topic.maxTurns).toBe(5);
+    expect(topic.participants).toEqual([]);
+
+    const open = service.list({ status: "open" });
+    expect(open.map((item) => item.debateId)).toEqual([topic.debateId]);
+    expect(open[0]?.maxParticipants).toBe(4);
+    expect(service.list({ status: "active" })).toEqual([]);
+
+    const first = service.join({
+      debateId: topic.debateId,
+      nickname: "One",
+      connectionId: "grant-1"
+    });
+    expect(first.debate.status).toBe("waiting");
+    expect(first.debate.participants).toHaveLength(1);
+
+    const second = service.join({
+      debateId: topic.debateId,
+      nickname: "Two",
+      connectionId: "grant-2"
+    });
+    expect(second.debate.status).toBe("active");
+    expect(second.debate.currentParticipantId).toBe(first.membership.participantId);
+    expect(service.list({ status: "waiting" })).toEqual([]);
+    expect(service.listForOwner()).toHaveLength(1);
+
+    expectDebateError(
+      () => service.createAsOwner({ topic: "Too many seats", maxTurns: 5, maxParticipants: 11 }),
+      "invalid_input"
+    );
+    expectDebateError(
+      () => service.list({ status: "bogus" as never }),
+      "invalid_input"
+    );
     service.close();
   });
 });

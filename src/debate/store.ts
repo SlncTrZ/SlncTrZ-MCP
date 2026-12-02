@@ -17,7 +17,59 @@ import type {
   DebateStatus
 } from "./types.js";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
+
+/** Canonical v2 shape: a seat budget replaces the fixed creator/joiner pair. */
+const DEBATE_SCHEMA_V2 = `
+        CREATE TABLE IF NOT EXISTS debates (
+          debate_id TEXT PRIMARY KEY,
+          topic TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('waiting','active','paused_timeout','stopped','completed')),
+          sequence INTEGER NOT NULL,
+          max_turns INTEGER NOT NULL,
+          max_participants INTEGER NOT NULL,
+          completed_turns INTEGER NOT NULL,
+          finalizer_role TEXT NOT NULL CHECK(finalizer_role IN ('creator','joiner')),
+          current_participant_id TEXT,
+          turn_assigned_at TEXT,
+          pickup_deadline_at TEXT,
+          turn_acknowledged_at TEXT,
+          response_deadline_at TEXT,
+          pause_reason TEXT CHECK(pause_reason IS NULL OR pause_reason IN ('pickup_timeout','response_timeout')),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          completed_at TEXT,
+          stopped_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS participants (
+          participant_id TEXT PRIMARY KEY,
+          debate_id TEXT NOT NULL REFERENCES debates(debate_id) ON DELETE CASCADE,
+          role TEXT NOT NULL CHECK(role IN ('creator','joiner')),
+          nickname TEXT NOT NULL,
+          connection_id TEXT NOT NULL,
+          membership_hash TEXT NOT NULL,
+          joined_at TEXT NOT NULL,
+          UNIQUE(debate_id, connection_id)
+        );
+        CREATE TABLE IF NOT EXISTS messages (
+          message_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          debate_id TEXT NOT NULL REFERENCES debates(debate_id) ON DELETE CASCADE,
+          sequence INTEGER NOT NULL,
+          participant_id TEXT NOT NULL REFERENCES participants(participant_id),
+          author_nickname TEXT NOT NULL,
+          client_message_id TEXT NOT NULL,
+          content TEXT NOT NULL,
+          content_hash TEXT NOT NULL,
+          is_final INTEGER NOT NULL CHECK(is_final IN (0,1)),
+          result_current_participant_id TEXT,
+          result_pickup_deadline_at TEXT,
+          created_at TEXT NOT NULL,
+          UNIQUE(debate_id, sequence),
+          UNIQUE(debate_id, participant_id, client_message_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_debate_status_updated ON debates(status, updated_at);
+        CREATE INDEX IF NOT EXISTS idx_debate_messages_sequence ON messages(debate_id, sequence);
+        CREATE INDEX IF NOT EXISTS idx_debate_participants_debate ON participants(debate_id);`;
 
 interface DebateRow {
   readonly debate_id: string;
@@ -25,6 +77,7 @@ interface DebateRow {
   readonly status: DebateStatus;
   readonly sequence: number;
   readonly max_turns: number;
+  readonly max_participants: number;
   readonly completed_turns: number;
   readonly finalizer_role: DebateParticipantRole;
   readonly current_participant_id: string | null;
@@ -75,6 +128,16 @@ interface CreateRecord {
   readonly connectionId: string;
   readonly membershipHash: string;
   readonly maxTurns: number;
+  readonly maxParticipants: number;
+  readonly finalizerRole: DebateParticipantRole;
+  readonly now: string;
+}
+
+interface OwnerCreateRecord {
+  readonly debateId: string;
+  readonly topic: string;
+  readonly maxTurns: number;
+  readonly maxParticipants: number;
   readonly finalizerRole: DebateParticipantRole;
   readonly now: string;
 }
@@ -164,15 +227,17 @@ export class DebateStore {
       this.#database
         .prepare(
           `INSERT INTO debates (
-             debate_id, topic, status, sequence, max_turns, completed_turns, finalizer_role,
-             current_participant_id, turn_assigned_at, pickup_deadline_at, turn_acknowledged_at,
-             response_deadline_at, pause_reason, created_at, updated_at, completed_at, stopped_at
-           ) VALUES (?, ?, 'waiting', 0, ?, 0, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, NULL, NULL)`
+             debate_id, topic, status, sequence, max_turns, max_participants, completed_turns,
+             finalizer_role, current_participant_id, turn_assigned_at, pickup_deadline_at,
+             turn_acknowledged_at, response_deadline_at, pause_reason, created_at, updated_at,
+             completed_at, stopped_at
+           ) VALUES (?, ?, 'waiting', 0, ?, ?, 0, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, NULL, NULL)`
         )
         .run(
           record.debateId,
           record.topic,
           record.maxTurns,
+          record.maxParticipants,
           record.finalizerRole,
           record.now,
           record.now
@@ -195,21 +260,53 @@ export class DebateStore {
     });
   }
 
+  /** Owner-authored topic: the Debate starts empty and waits for agent joins. */
+  createAsOwner(record: OwnerCreateRecord): DebateSnapshot {
+    this.#assertOpen();
+    return this.#transaction(() => {
+      this.#database
+        .prepare(
+          `INSERT INTO debates (
+             debate_id, topic, status, sequence, max_turns, max_participants, completed_turns,
+             finalizer_role, current_participant_id, turn_assigned_at, pickup_deadline_at,
+             turn_acknowledged_at, response_deadline_at, pause_reason, created_at, updated_at,
+             completed_at, stopped_at
+           ) VALUES (?, ?, 'waiting', 0, ?, ?, 0, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, NULL, NULL)`
+        )
+        .run(
+          record.debateId,
+          record.topic,
+          record.maxTurns,
+          record.maxParticipants,
+          record.finalizerRole,
+          record.now,
+          record.now
+        );
+      return this.#snapshot(record.debateId);
+    });
+  }
+
   join(record: JoinRecord): DebateSnapshot {
     this.#assertOpen();
     return this.#transaction(() => {
       const debate = this.#requireDebate(record.debateId);
-      if (debate.status !== "waiting") {
-        throw new DebateError("debate_already_joined", "Debate already has two participants");
+      if (debate.status !== "waiting" && debate.status !== "active") {
+        throw new DebateError("debate_not_writable", "Debate is not accepting participants");
       }
-      const creator = this.#participantByRole(record.debateId, "creator");
-      if (creator === undefined) {
-        throw new DebateError("debate_invariant_failed", "Debate creator is missing");
-      }
-      if (creator.connection_id === record.connectionId) {
+      const existing = this.#database
+        .prepare("SELECT 1 FROM participants WHERE debate_id=? AND connection_id=?")
+        .get(record.debateId, record.connectionId);
+      if (existing !== undefined) {
         throw new DebateError(
           "same_connection_not_allowed",
           "Debate participants must use distinct authenticated connections"
+        );
+      }
+      const seats = this.#participantCount(record.debateId) + 1;
+      if (seats > debate.max_participants) {
+        throw new DebateError(
+          "debate_already_joined",
+          "Debate already has the maximum number of participants"
         );
       }
       this.#database
@@ -226,20 +323,31 @@ export class DebateStore {
           record.membershipHash,
           record.now
         );
-      this.#database
-        .prepare(
-          `UPDATE debates
-           SET status='active', current_participant_id=?, turn_assigned_at=?, pickup_deadline_at=?,
-               turn_acknowledged_at=NULL, response_deadline_at=NULL, pause_reason=NULL, updated_at=?
-           WHERE debate_id=?`
-        )
-        .run(
-          creator.participant_id,
-          record.now,
-          record.pickupDeadlineAt,
-          record.now,
-          record.debateId
-        );
+      // A Debate becomes active once at least two participants hold a seat.
+      if (debate.status === "waiting" && seats >= 2) {
+        const first = this.#firstParticipant(record.debateId);
+        if (first === undefined) {
+          throw new DebateError("debate_invariant_failed", "Debate participant is missing");
+        }
+        this.#database
+          .prepare(
+            `UPDATE debates
+             SET status='active', current_participant_id=?, turn_assigned_at=?, pickup_deadline_at=?,
+                 turn_acknowledged_at=NULL, response_deadline_at=NULL, pause_reason=NULL, updated_at=?
+             WHERE debate_id=?`
+          )
+          .run(
+            first.participant_id,
+            record.now,
+            record.pickupDeadlineAt,
+            record.now,
+            record.debateId
+          );
+      } else {
+        this.#database
+          .prepare("UPDATE debates SET updated_at=? WHERE debate_id=?")
+          .run(record.now, record.debateId);
+      }
       return this.#snapshot(record.debateId);
     });
   }
@@ -450,36 +558,37 @@ export class DebateStore {
   ownerList(nowMs: number, now: string, limit: number): readonly DebateListItem[] {
     this.#assertOpen();
     return this.#transaction(() => {
-      const active = this.#database
-        .prepare("SELECT debate_id FROM debates WHERE status='active'")
-        .all() as { debate_id: string }[];
-      for (const { debate_id } of active) this.#expireIfDue(debate_id, nowMs, now);
+      this.#expireAllActive(nowMs, now);
+      // SAFETY: SELECT * reads every STRICT column of `debates`, so each row is a DebateRow;
+      // node:sqlite types `.all()` as unknown.
       const rows = this.#database
         .prepare("SELECT * FROM debates ORDER BY updated_at DESC, debate_id DESC LIMIT ?")
         .all(limit) as unknown as DebateRow[];
-      return Object.freeze(
-        rows.map((row) => {
-          const snapshot = this.#snapshotFromRow(row, Number.MAX_SAFE_INTEGER);
-          return Object.freeze({
-            debateId: snapshot.debateId,
-            topic: snapshot.topic,
-            status: snapshot.status,
-            sequence: snapshot.sequence,
-            maxTurns: snapshot.maxTurns,
-            completedTurns: snapshot.completedTurns,
-            finalizerParticipantId: snapshot.finalizerParticipantId,
-            currentParticipantId: snapshot.currentParticipantId,
-            pickupDeadlineAt: snapshot.pickupDeadlineAt,
-            responseDeadlineAt: snapshot.responseDeadlineAt,
-            pauseReason: snapshot.pauseReason,
-            createdAt: snapshot.createdAt,
-            updatedAt: snapshot.updatedAt,
-            completedAt: snapshot.completedAt,
-            stoppedAt: snapshot.stoppedAt,
-            participants: snapshot.participants
-          } satisfies DebateListItem);
-        })
-      );
+      return Object.freeze(rows.map((row) => this.#toListItem(row)));
+    });
+  }
+
+  /** Agent-facing listing bounded to an explicit status set, so open topics are discoverable. */
+  listByStatus(
+    nowMs: number,
+    now: string,
+    statuses: readonly DebateStatus[],
+    limit: number
+  ): readonly DebateListItem[] {
+    this.#assertOpen();
+    if (statuses.length === 0) return Object.freeze([]);
+    return this.#transaction(() => {
+      this.#expireAllActive(nowMs, now);
+      // SAFETY: SELECT * reads every STRICT column of `debates`, so each row is a DebateRow;
+      // node:sqlite types `.all()` as unknown.
+      const rows = this.#database
+        .prepare(
+          `SELECT * FROM debates
+           WHERE status IN (SELECT value FROM json_each(?))
+           ORDER BY updated_at DESC, debate_id DESC LIMIT ?`
+        )
+        .all(JSON.stringify(statuses), limit) as unknown as DebateRow[];
+      return Object.freeze(rows.map((row) => this.#toListItem(row)));
     });
   }
 
@@ -550,13 +659,25 @@ export class DebateStore {
       );
     }
     if (version === 0) {
+      this.#database.exec(`${DEBATE_SCHEMA_V2} PRAGMA user_version=2;`);
+      return;
+    }
+    if (version === 1) this.#migrateV1ToV2();
+  }
+
+  /** v1 assumed exactly two seats and a single row per role; v2 adds a seat budget. */
+  #migrateV1ToV2(): void {
+    this.#database.exec("PRAGMA foreign_keys=OFF");
+    try {
       this.#database.exec(`
-        CREATE TABLE IF NOT EXISTS debates (
+        BEGIN IMMEDIATE;
+        CREATE TABLE debates_v2 (
           debate_id TEXT PRIMARY KEY,
           topic TEXT NOT NULL,
           status TEXT NOT NULL CHECK(status IN ('waiting','active','paused_timeout','stopped','completed')),
           sequence INTEGER NOT NULL,
           max_turns INTEGER NOT NULL,
+          max_participants INTEGER NOT NULL,
           completed_turns INTEGER NOT NULL,
           finalizer_role TEXT NOT NULL CHECK(finalizer_role IN ('creator','joiner')),
           current_participant_id TEXT,
@@ -570,7 +691,19 @@ export class DebateStore {
           completed_at TEXT,
           stopped_at TEXT
         );
-        CREATE TABLE IF NOT EXISTS participants (
+        INSERT INTO debates_v2 (
+          debate_id, topic, status, sequence, max_turns, max_participants, completed_turns,
+          finalizer_role, current_participant_id, turn_assigned_at, pickup_deadline_at,
+          turn_acknowledged_at, response_deadline_at, pause_reason, created_at, updated_at,
+          completed_at, stopped_at
+        )
+        SELECT
+          debate_id, topic, status, sequence, max_turns, 2, completed_turns,
+          finalizer_role, current_participant_id, turn_assigned_at, pickup_deadline_at,
+          turn_acknowledged_at, response_deadline_at, pause_reason, created_at, updated_at,
+          completed_at, stopped_at
+        FROM debates;
+        CREATE TABLE participants_v2 (
           participant_id TEXT PRIMARY KEY,
           debate_id TEXT NOT NULL REFERENCES debates(debate_id) ON DELETE CASCADE,
           role TEXT NOT NULL CHECK(role IN ('creator','joiner')),
@@ -578,10 +711,19 @@ export class DebateStore {
           connection_id TEXT NOT NULL,
           membership_hash TEXT NOT NULL,
           joined_at TEXT NOT NULL,
-          UNIQUE(debate_id, role),
           UNIQUE(debate_id, connection_id)
         );
-        CREATE TABLE IF NOT EXISTS messages (
+        INSERT INTO participants_v2 (
+          participant_id, debate_id, role, nickname, connection_id, membership_hash, joined_at
+        )
+        SELECT participant_id, debate_id, role, nickname, connection_id, membership_hash, joined_at
+        FROM participants;
+        ALTER TABLE messages RENAME TO messages_v1;
+        DROP TABLE participants;
+        DROP TABLE debates;
+        ALTER TABLE debates_v2 RENAME TO debates;
+        ALTER TABLE participants_v2 RENAME TO participants;
+        CREATE TABLE messages (
           message_id INTEGER PRIMARY KEY AUTOINCREMENT,
           debate_id TEXT NOT NULL REFERENCES debates(debate_id) ON DELETE CASCADE,
           sequence INTEGER NOT NULL,
@@ -597,11 +739,32 @@ export class DebateStore {
           UNIQUE(debate_id, sequence),
           UNIQUE(debate_id, participant_id, client_message_id)
         );
+        INSERT INTO messages (
+          message_id, debate_id, sequence, participant_id, author_nickname, client_message_id,
+          content, content_hash, is_final, result_current_participant_id,
+          result_pickup_deadline_at, created_at
+        )
+        SELECT
+          message_id, debate_id, sequence, participant_id, author_nickname, client_message_id,
+          content, content_hash, is_final, result_current_participant_id,
+          result_pickup_deadline_at, created_at
+        FROM messages_v1;
+        DROP TABLE messages_v1;
         CREATE INDEX IF NOT EXISTS idx_debate_status_updated ON debates(status, updated_at);
         CREATE INDEX IF NOT EXISTS idx_debate_messages_sequence ON messages(debate_id, sequence);
         CREATE INDEX IF NOT EXISTS idx_debate_participants_debate ON participants(debate_id);
-        PRAGMA user_version=1;
+        PRAGMA user_version=2;
+        COMMIT;
       `);
+    } catch (error) {
+      try {
+        this.#database.exec("ROLLBACK");
+      } catch {
+        // Preserve the migration failure.
+      }
+      throw error;
+    } finally {
+      this.#database.exec("PRAGMA foreign_keys=ON");
     }
   }
 
@@ -628,9 +791,40 @@ export class DebateStore {
     return row;
   }
 
+  #participantCount(debateId: string): number {
+    const row = this.#database
+      .prepare("SELECT count(*) AS n FROM participants WHERE debate_id=?")
+      .get(debateId) as { n?: number } | undefined;
+    return Number(row?.n ?? 0);
+  }
+
+  /** Stable speaking order: the creator first, then joiners by join time. */
+  #orderedParticipants(debateId: string): ParticipantRow[] {
+    // SAFETY: SELECT * returns every STRICT column of `participants`, so each row is a
+    // ParticipantRow; node:sqlite types `.all()` as unknown.
+    const rows = this.#database
+      .prepare(
+        `SELECT * FROM participants WHERE debate_id=?
+         ORDER BY CASE role WHEN 'creator' THEN 0 ELSE 1 END, joined_at, participant_id`
+      )
+      .all(debateId) as unknown as ParticipantRow[];
+    return rows;
+  }
+
+  #firstParticipant(debateId: string): ParticipantRow | undefined {
+    return this.#database
+      .prepare(
+        "SELECT * FROM participants WHERE debate_id=? ORDER BY joined_at, participant_id LIMIT 1"
+      )
+      .get(debateId) as ParticipantRow | undefined;
+  }
+
   #participantByRole(debateId: string, role: DebateParticipantRole): ParticipantRow | undefined {
     return this.#database
-      .prepare("SELECT * FROM participants WHERE debate_id=? AND role=?")
+      .prepare(
+        `SELECT * FROM participants WHERE debate_id=? AND role=?
+         ORDER BY joined_at, participant_id LIMIT 1`
+      )
       .get(debateId, role) as ParticipantRow | undefined;
   }
 
@@ -646,6 +840,36 @@ export class DebateStore {
       throw new DebateError("membership_invalid", "Debate membership is invalid");
     }
     return participant;
+  }
+
+  #expireAllActive(nowMs: number, now: string): void {
+    const active = this.#database
+      .prepare("SELECT debate_id FROM debates WHERE status='active'")
+      .all() as { debate_id: string }[];
+    for (const { debate_id } of active) this.#expireIfDue(debate_id, nowMs, now);
+  }
+
+  #toListItem(row: DebateRow): DebateListItem {
+    const snapshot = this.#snapshotFromRow(row, Number.MAX_SAFE_INTEGER);
+    return Object.freeze({
+      debateId: snapshot.debateId,
+      topic: snapshot.topic,
+      status: snapshot.status,
+      sequence: snapshot.sequence,
+      maxTurns: snapshot.maxTurns,
+      maxParticipants: snapshot.maxParticipants,
+      completedTurns: snapshot.completedTurns,
+      finalizerParticipantId: snapshot.finalizerParticipantId,
+      currentParticipantId: snapshot.currentParticipantId,
+      pickupDeadlineAt: snapshot.pickupDeadlineAt,
+      responseDeadlineAt: snapshot.responseDeadlineAt,
+      pauseReason: snapshot.pauseReason,
+      createdAt: snapshot.createdAt,
+      updatedAt: snapshot.updatedAt,
+      completedAt: snapshot.completedAt,
+      stoppedAt: snapshot.stoppedAt,
+      participants: snapshot.participants
+    } satisfies DebateListItem);
   }
 
   #expireIfDue(debateId: string, nowMs: number, now: string): boolean {
@@ -708,13 +932,16 @@ export class DebateStore {
       }
       return finalizer;
     }
-    const other = this.#database
-      .prepare("SELECT * FROM participants WHERE debate_id=? AND participant_id<>? LIMIT 1")
-      .get(debateId, currentParticipantId) as ParticipantRow | undefined;
-    if (other === undefined) {
+    const ordered = this.#orderedParticipants(debateId);
+    if (ordered.length === 0) {
       throw new DebateError("debate_invariant_failed", "Other Debate participant is missing");
     }
-    return other;
+    const index = ordered.findIndex((row) => row.participant_id === currentParticipantId);
+    const next = ordered[(index + 1) % ordered.length];
+    if (next === undefined) {
+      throw new DebateError("debate_invariant_failed", "Other Debate participant is missing");
+    }
+    return next;
   }
 
   #snapshot(debateId: string, afterSequence?: number): DebateSnapshot {
@@ -787,6 +1014,7 @@ export class DebateStore {
       status: row.status,
       sequence: row.sequence,
       maxTurns: row.max_turns,
+      maxParticipants: row.max_participants,
       completedTurns: row.completed_turns,
       finalizerRole: row.finalizer_role,
       finalizerParticipantId,
