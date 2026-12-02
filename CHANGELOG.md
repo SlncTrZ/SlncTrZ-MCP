@@ -2,6 +2,15 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
+## 0.4.12
+
+Date: 2026-12-02
+
+### Fixed
+
+- The installed launcher and management CLI now accept `SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS` and `SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS`; v0.4.11 honoured them at runtime but reported `gateway_config_unknown_key` from `status`, `doctor` and `update`.
+- Both settings declare a minimum supported release of 0.4.11, so an older binary reports the incompatibility instead of silently ignoring a configured deadline.
+
 ## 0.4.11
 
 Date: 2026-12-02

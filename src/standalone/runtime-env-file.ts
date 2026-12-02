@@ -14,6 +14,8 @@ export const RUNTIME_ENV_KEYS = Object.freeze(
     "SLNCTRZ_CONTROL_HOST",
     "SLNCTRZ_CONTROL_PORT",
     "SLNCTRZ_TELEMETRY_ENABLED",
+    "SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS",
+    "SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS",
     "SLNCTRZ_ALLOWED_HOSTS",
     "SLNCTRZ_ALLOWED_ORIGINS",
     "SLNCTRZ_STATE_ROOT",
@@ -32,7 +34,13 @@ export const CLIENT_ENV_KEYS = Object.freeze(
 );
 
 const RUNTIME_ENV_MINIMUM_VERSION = Object.freeze(
-  new Map<string, string>([["SLNCTRZ_HARNESS_ROOT", "0.3.0"]])
+  new Map<string, string>([
+    ["SLNCTRZ_HARNESS_ROOT", "0.3.0"],
+    // Debate deadlines were parsed from 0.4.11 onward; older binaries must not silently
+    // accept a deadline they would ignore.
+    ["SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS", "0.4.11"],
+    ["SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS", "0.4.11"]
+  ])
 );
 
 function versionTuple(version: string): readonly [number, number, number] {
