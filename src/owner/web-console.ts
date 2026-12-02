@@ -882,8 +882,7 @@ export function createOwnerWebConsole(options: {
           return true;
         }
         const maxTurns = typeof body.maxTurns === "number" ? body.maxTurns : 6;
-        const maxParticipants =
-          typeof body.maxParticipants === "number" ? body.maxParticipants : 2;
+        const maxParticipants = typeof body.maxParticipants === "number" ? body.maxParticipants : 2;
         try {
           sendJson(
             res,

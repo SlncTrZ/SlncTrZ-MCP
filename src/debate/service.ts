@@ -272,12 +272,7 @@ export function createDebateService(
     list(input: Readonly<DebateListInput> = {}): readonly DebateListItem[] {
       ensureOpen();
       const filter: DebateListFilterStatus = input.status ?? "open";
-      if (
-        filter !== "open" &&
-        filter !== "waiting" &&
-        filter !== "active" &&
-        filter !== "all"
-      ) {
+      if (filter !== "open" && filter !== "waiting" && filter !== "active" && filter !== "all") {
         invalid("status must be open, waiting, active or all");
       }
       const limit = safeInteger(input.limit ?? 50, "limit", 1, 200);

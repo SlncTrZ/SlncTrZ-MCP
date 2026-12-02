@@ -1029,9 +1029,24 @@ describe("durable Debate service", () => {
     );
 
     const auths: Record<string, DebateMemberAuth> = {
-      "p-a": auth(created.debate.debateId, "p-a", created.membership.membershipCredential, "grant-a"),
-      "p-b": auth(created.debate.debateId, "p-b", joinedB.membership.membershipCredential, "grant-b"),
-      "p-c": auth(created.debate.debateId, "p-c", joinedC.membership.membershipCredential, "grant-c")
+      "p-a": auth(
+        created.debate.debateId,
+        "p-a",
+        created.membership.membershipCredential,
+        "grant-a"
+      ),
+      "p-b": auth(
+        created.debate.debateId,
+        "p-b",
+        joinedB.membership.membershipCredential,
+        "grant-b"
+      ),
+      "p-c": auth(
+        created.debate.debateId,
+        "p-c",
+        joinedC.membership.membershipCredential,
+        "grant-c"
+      )
     };
     const memberAuth = (participantId: string): DebateMemberAuth => {
       const found = auths[participantId];
@@ -1093,10 +1108,7 @@ describe("durable Debate service", () => {
       () => service.createAsOwner({ topic: "Too many seats", maxTurns: 5, maxParticipants: 11 }),
       "invalid_input"
     );
-    expectDebateError(
-      () => service.list({ status: "bogus" as never }),
-      "invalid_input"
-    );
+    expectDebateError(() => service.list({ status: "bogus" as never }), "invalid_input");
     service.close();
   });
 });
