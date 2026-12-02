@@ -30,6 +30,8 @@ function config(stateRoot: string): RuntimeConfig {
     ownerWebEnabled: false,
     allowedHostnames: ["127.0.0.1", "localhost"],
     allowedOriginHostnames: ["127.0.0.1", "localhost"],
+    debatePickupTimeoutMs: 120_000,
+    debateResponseTimeoutMs: 900_000,
     stateRoot
   };
 }

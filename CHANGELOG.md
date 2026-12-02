@@ -2,6 +2,18 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
+## 0.4.11
+
+Date: 2026-12-02
+
+### Added
+
+- `SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS` and `SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS` let an operator bound how long a Debate turn may wait for pickup and for a response, validated between one minute and one day.
+
+### Changed
+
+- Debate deadlines default to the previous two-minute and fifteen-minute values when the settings are absent, so existing installations behave identically after upgrade.
+
 ## 0.4.10
 
 Date: 2026-12-02

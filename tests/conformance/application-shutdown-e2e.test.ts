@@ -260,6 +260,8 @@ describe.skipIf(process.platform !== "win32")(
           ownerWebEnabled: false,
           allowedHostnames: ["127.0.0.1"],
           allowedOriginHostnames: ["127.0.0.1"],
+          debatePickupTimeoutMs: 120_000,
+          debateResponseTimeoutMs: 900_000,
           stateRoot
         }
       });

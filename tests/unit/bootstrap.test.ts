@@ -41,6 +41,8 @@ function runtimeConfig(stateRoot: string): RuntimeConfig {
     ownerWebEnabled: false,
     allowedHostnames: ["localhost", "127.0.0.1"],
     allowedOriginHostnames: ["localhost", "127.0.0.1"],
+    debatePickupTimeoutMs: 120_000,
+    debateResponseTimeoutMs: 900_000,
     stateRoot
   };
 }

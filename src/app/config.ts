@@ -6,7 +6,14 @@
  */
 
 import { isAbsolute } from "node:path";
+import {
+  DEFAULT_DEBATE_PICKUP_TIMEOUT_MS,
+  DEFAULT_DEBATE_RESPONSE_TIMEOUT_MS
+} from "../debate/service.js";
 import { managedStatePaths } from "../owner/managed-state.js";
+
+const MIN_DEBATE_TIMEOUT_MS = 60_000;
+const MAX_DEBATE_TIMEOUT_MS = 24 * 60 * 60_000;
 
 export interface RuntimeConfig {
   readonly host: string;
@@ -14,6 +21,8 @@ export interface RuntimeConfig {
   readonly publicMcpUrl: URL;
   readonly ownerSecretHash?: string;
   readonly maxDynamicClients: number;
+  readonly debatePickupTimeoutMs: number;
+  readonly debateResponseTimeoutMs: number;
   readonly controlHost: "127.0.0.1" | "::1";
   readonly controlPort: number;
   readonly telemetryEnabled: boolean;
@@ -82,6 +91,30 @@ export function readRuntimeConfig(environment: NodeJS.ProcessEnv = process.env):
   if (!Number.isSafeInteger(maxDynamicClients) || maxDynamicClients <= 0) {
     throw new Error("SLNCTRZ_MAX_DYNAMIC_CLIENTS must be a positive integer");
   }
+
+  const debateTimeout = (name: string, fallback: number): number => {
+    const raw = environment[name];
+    if (raw === undefined || raw.length === 0) return fallback;
+    const parsed = Number(raw);
+    if (
+      !Number.isSafeInteger(parsed) ||
+      parsed < MIN_DEBATE_TIMEOUT_MS ||
+      parsed > MAX_DEBATE_TIMEOUT_MS
+    ) {
+      throw new Error(
+        `${name} must be an integer milliseconds value from ${MIN_DEBATE_TIMEOUT_MS} to ${MAX_DEBATE_TIMEOUT_MS}`
+      );
+    }
+    return parsed;
+  };
+  const debatePickupTimeoutMs = debateTimeout(
+    "SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS",
+    DEFAULT_DEBATE_PICKUP_TIMEOUT_MS
+  );
+  const debateResponseTimeoutMs = debateTimeout(
+    "SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS",
+    DEFAULT_DEBATE_RESPONSE_TIMEOUT_MS
+  );
 
   let publicMcpUrl: URL;
   if (rawPublicUrl === undefined) {
@@ -170,6 +203,8 @@ export function readRuntimeConfig(environment: NodeJS.ProcessEnv = process.env):
     publicMcpUrl,
     ...(ownerSecretHash === undefined || ownerSecretHash.length === 0 ? {} : { ownerSecretHash }),
     maxDynamicClients,
+    debatePickupTimeoutMs,
+    debateResponseTimeoutMs,
     controlHost,
     controlPort,
     telemetryEnabled,

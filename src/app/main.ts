@@ -207,7 +207,10 @@ export async function bootstrap(
   try {
     const sacStore = new SacStore(statePaths.sacDatabaseFile);
     chat = sacStore;
-    const debates = createDebateService(statePaths.debateDatabaseFile);
+    const debates = createDebateService(statePaths.debateDatabaseFile, {
+      pickupTimeoutMs: config.debatePickupTimeoutMs,
+      responseTimeoutMs: config.debateResponseTimeoutMs
+    });
     debateService = debates;
     const staticClient =
       config.staticClient === undefined
