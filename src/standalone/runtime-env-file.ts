@@ -11,6 +11,7 @@ export const RUNTIME_ENV_KEYS = Object.freeze(
     "SLNCTRZ_PUBLIC_URL",
     "SLNCTRZ_OWNER_WEB_ENABLED",
     "SLNCTRZ_MAX_DYNAMIC_CLIENTS",
+    "SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS",
     "SLNCTRZ_CONTROL_HOST",
     "SLNCTRZ_CONTROL_PORT",
     "SLNCTRZ_TELEMETRY_ENABLED",
@@ -39,7 +40,9 @@ const RUNTIME_ENV_MINIMUM_VERSION = Object.freeze(
     // Debate deadlines were parsed from 0.4.11 onward; older binaries must not silently
     // accept a deadline they would ignore.
     ["SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS", "0.4.11"],
-    ["SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS", "0.4.11"]
+    ["SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS", "0.4.11"],
+    // Access-token lifetime is parsed from 0.4.13 onward; older binaries keep the 900s default.
+    ["SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS", "0.4.13"]
   ])
 );
 

@@ -235,6 +235,7 @@ export async function bootstrap(
       resource: config.publicMcpUrl,
       ownerSecretHash,
       maxDynamicClients: config.maxDynamicClients,
+      accessTokenTtlSeconds: config.accessTokenTtlSeconds,
       audit: createJournalAuthAuditSink(auditJournal, createJsonLineAuthAuditSink(), metrics),
       dynamicClientStore,
       grantStore: oauthGrantStore,

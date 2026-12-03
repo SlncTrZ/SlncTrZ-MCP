@@ -50,6 +50,15 @@ describe("runtime environment file", () => {
     );
   });
 
+  it("accepts the configurable access-token lifetime and gates rollback", () => {
+    const configured = parseRuntimeEnvironmentText("SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS=3600\n");
+    expect(configured.SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS).toBe("3600");
+    expect(() => assertRuntimeEnvironmentCompatibleWithRelease(configured, "0.4.12")).toThrow(
+      "rollback_config_incompatible: SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS"
+    );
+    expect(() => assertRuntimeEnvironmentCompatibleWithRelease(configured, "0.4.13")).not.toThrow();
+  });
+
   it("rejects unknown keys", () => {
     expect(() => parseRuntimeEnvironmentText("SLNCTRZ_UNKNOWN=value\n")).toThrow(
       "gateway_config_unknown_key"

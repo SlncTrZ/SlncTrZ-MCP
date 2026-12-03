@@ -2,6 +2,22 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
+## 0.4.13
+
+Date: 2026-12-03
+
+### Added
+
+- `SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS` sets the access-token lifetime, validated between `300` and `86400` seconds; omitting it keeps the previous fifteen-minute default.
+
+### Changed
+
+- A credential rejected because it is expired or revoked is audited at most once per minute instead of on every retry, so a stale client's retry storm no longer floods the gateway log; each request still receives its own `401` response.
+
+### Fixed
+
+- Long-lived clients that re-authenticate infrequently spend less time on expiry churn when an operator raises the access-token lifetime, which reduces the repeated `invalid_token` failures seen mid-session.
+
 ## 0.4.12
 
 Date: 2026-12-02

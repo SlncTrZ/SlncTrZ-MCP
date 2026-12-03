@@ -26,8 +26,14 @@ import { type AuthenticatedConnection, type SurfaceProfile } from "./connection-
 const DEFAULT_SCOPE = "mcp:tools";
 const AUTHORIZATION_CODE_TTL_SECONDS = 300;
 const PENDING_AUTHORIZATION_TTL_SECONDS = 600;
-const ACCESS_TOKEN_TTL_SECONDS = 900;
+const DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 900;
+const MIN_ACCESS_TOKEN_TTL_SECONDS = 300;
+const MAX_ACCESS_TOKEN_TTL_SECONDS = 86_400;
 const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+// A stale client retry storm must not turn into an unbounded audit stream: the same rejected
+// credential is audited at most once per window. The 401 response itself is never suppressed.
+const REJECTED_TOKEN_AUDIT_WINDOW_SECONDS = 60;
+const MAX_TRACKED_REJECTED_TOKENS = 1_024;
 // Lost-response/concurrent retries return the original rotation result within a bounded grace.
 // Replaying outside grace revokes the grant; consumers should use separate grants.
 const DEFAULT_REFRESH_ROTATION_GRACE_SECONDS = 60;
@@ -111,6 +117,8 @@ export interface OAuthServiceOptions {
   readonly now?: () => number;
   /** Rotation retry grace in seconds. 0 is strict single-use; default 60, exclusive boundary. */
   readonly refreshRotationGraceSeconds?: number;
+  /** Access-token lifetime in seconds. Default 900; bounded 300 to 86400. */
+  readonly accessTokenTtlSeconds?: number;
 }
 
 /** Serializable dynamic-client registration (public client; no secret). */
@@ -318,6 +326,9 @@ export class OAuthService implements OAuthTokenVerifier {
   readonly #ownerSecretHash: string;
   readonly #now: () => number;
   readonly #refreshRotationGraceSeconds: number;
+  readonly #accessTokenTtlSeconds: number;
+  /** tokenHash -> epoch second of the last audited rejection; never leaves this process. */
+  readonly #rejectedTokenAudit = new Map<string, number>();
   readonly #audit: AuthAuditSink;
   readonly #maxDynamicClients: number;
   readonly #maxPendingAuthorizations: number;
@@ -355,6 +366,16 @@ export class OAuthService implements OAuthTokenVerifier {
     ) {
       throw new RangeError(
         `refreshRotationGraceSeconds must be an integer between 0 and ${MAX_REFRESH_ROTATION_GRACE_SECONDS}`
+      );
+    }
+    this.#accessTokenTtlSeconds = options.accessTokenTtlSeconds ?? DEFAULT_ACCESS_TOKEN_TTL_SECONDS;
+    if (
+      !Number.isSafeInteger(this.#accessTokenTtlSeconds) ||
+      this.#accessTokenTtlSeconds < MIN_ACCESS_TOKEN_TTL_SECONDS ||
+      this.#accessTokenTtlSeconds > MAX_ACCESS_TOKEN_TTL_SECONDS
+    ) {
+      throw new RangeError(
+        `accessTokenTtlSeconds must be an integer between ${MIN_ACCESS_TOKEN_TTL_SECONDS} and ${MAX_ACCESS_TOKEN_TTL_SECONDS}`
       );
     }
     this.#audit = options.audit ?? (() => undefined);
@@ -941,7 +962,7 @@ export class OAuthService implements OAuthTokenVerifier {
       );
       this.#emit("token.refreshed", "success", clientId);
       void this.#onAuthorized?.(clientId).catch(() => undefined);
-      return { ...response, expires_in: receipt.issuedAt + ACCESS_TOKEN_TTL_SECONDS - now };
+      return { ...response, expires_in: receipt.issuedAt + this.#accessTokenTtlSeconds - now };
     } catch (error) {
       return this.#failTokenExchange(
         error,
@@ -1142,17 +1163,46 @@ export class OAuthService implements OAuthTokenVerifier {
   }
 
   #accessRecord(token: string): VerifiedGrantToken & { readonly expiresAt: number } {
-    const record = this.#grants.findToken(hashToken(token), "access", this.#now());
+    const tokenHash = hashToken(token);
+    const record = this.#grants.findToken(tokenHash, "access", this.#now());
     if (
       record === undefined ||
       record.expiresAt === null ||
       record.resource !== this.#resource.href ||
       !this.#clients.has(record.clientId)
     ) {
-      this.#emit("token.rejected", "failure", undefined, "invalid_token");
+      this.#auditRejectedToken(tokenHash);
       throw new OAuthError(OAuthErrorCode.InvalidToken, "Invalid or expired access token");
     }
     return { ...record, expiresAt: record.expiresAt };
+  }
+
+  /**
+   * Audit at most one rejection per credential per window.
+   *
+   * A single stale client can retry the same expired credential dozens of times per second; the
+   * 401 response stays per request, but the audit stream must stay bounded and readable.
+   */
+  #auditRejectedToken(tokenHash: string): void {
+    const now = this.#now();
+    const last = this.#rejectedTokenAudit.get(tokenHash);
+    if (last !== undefined && now - last < REJECTED_TOKEN_AUDIT_WINDOW_SECONDS) return;
+    if (this.#rejectedTokenAudit.size >= MAX_TRACKED_REJECTED_TOKENS) {
+      for (const [key, emittedAt] of this.#rejectedTokenAudit) {
+        if (now - emittedAt >= REJECTED_TOKEN_AUDIT_WINDOW_SECONDS) {
+          this.#rejectedTokenAudit.delete(key);
+        }
+      }
+      if (this.#rejectedTokenAudit.size >= MAX_TRACKED_REJECTED_TOKENS) {
+        // Bound memory under a flood of distinct credentials; oldest entries go first.
+        for (const key of this.#rejectedTokenAudit.keys()) {
+          this.#rejectedTokenAudit.delete(key);
+          if (this.#rejectedTokenAudit.size < MAX_TRACKED_REJECTED_TOKENS) break;
+        }
+      }
+    }
+    this.#rejectedTokenAudit.set(tokenHash, now);
+    this.#emit("token.rejected", "failure", undefined, "invalid_token");
   }
 
   #verifyClientSecret(clientId: string, clientSecret: string | undefined): void {
@@ -1202,7 +1252,7 @@ export class OAuthService implements OAuthTokenVerifier {
     const response: OAuthTokenResponse = {
       access_token: accessToken,
       token_type: "Bearer",
-      expires_in: ACCESS_TOKEN_TTL_SECONDS,
+      expires_in: this.#accessTokenTtlSeconds,
       refresh_token: refreshToken,
       scope: grant.scopes.join(" "),
       resource: grant.resource
@@ -1213,7 +1263,7 @@ export class OAuthService implements OAuthTokenVerifier {
         {
           tokenHash: hashToken(accessToken),
           kind: "access" as const,
-          expiresAt: issuedAt + ACCESS_TOKEN_TTL_SECONDS
+          expiresAt: issuedAt + this.#accessTokenTtlSeconds
         },
         {
           tokenHash: hashToken(refreshToken),
@@ -1243,7 +1293,7 @@ export class OAuthService implements OAuthTokenVerifier {
       {
         tokenHash: hashToken(accessToken),
         kind: "access" as const,
-        expiresAt: now + ACCESS_TOKEN_TTL_SECONDS
+        expiresAt: now + this.#accessTokenTtlSeconds
       },
       {
         tokenHash: hashToken(refreshToken),
@@ -1272,7 +1322,7 @@ export class OAuthService implements OAuthTokenVerifier {
     return {
       access_token: accessToken,
       token_type: "Bearer",
-      expires_in: ACCESS_TOKEN_TTL_SECONDS,
+      expires_in: this.#accessTokenTtlSeconds,
       refresh_token: refreshToken,
       scope: scopes.join(" "),
       resource

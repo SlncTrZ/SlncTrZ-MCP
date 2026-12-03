@@ -111,6 +111,24 @@ describe("readRuntimeConfig", () => {
     ).toThrowError("SLNCTRZ_MAX_DYNAMIC_CLIENTS must be a positive integer");
   });
 
+  it("bounds the access-token lifetime and defaults to fifteen minutes", () => {
+    const base = {
+      SLNCTRZ_PUBLIC_URL: "https://mcp.example.com/mcp",
+      SLNCTRZ_OWNER_SECRET_HASH: OWNER_HASH
+    };
+
+    expect(readRuntimeConfig(base).accessTokenTtlSeconds).toBe(900);
+    expect(
+      readRuntimeConfig({ ...base, SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS: "3600" }).accessTokenTtlSeconds
+    ).toBe(3_600);
+    expect(() =>
+      readRuntimeConfig({ ...base, SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS: "299" })
+    ).toThrowError("SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS must be an integer seconds value");
+    expect(() =>
+      readRuntimeConfig({ ...base, SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS: "abc" })
+    ).toThrowError("SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS must be an integer seconds value");
+  });
+
   it("uses only stable callbacks as fresh-install defaults", () => {
     const config = readRuntimeConfig({
       SLNCTRZ_CLIENT_ID: "slnctrz-mcp",

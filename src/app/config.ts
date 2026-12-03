@@ -21,6 +21,7 @@ export interface RuntimeConfig {
   readonly publicMcpUrl: URL;
   readonly ownerSecretHash?: string;
   readonly maxDynamicClients: number;
+  readonly accessTokenTtlSeconds: number;
   readonly debatePickupTimeoutMs: number;
   readonly debateResponseTimeoutMs: number;
   readonly controlHost: "127.0.0.1" | "::1";
@@ -90,6 +91,17 @@ export function readRuntimeConfig(environment: NodeJS.ProcessEnv = process.env):
   const maxDynamicClients = Number(environment.SLNCTRZ_MAX_DYNAMIC_CLIENTS ?? "1024");
   if (!Number.isSafeInteger(maxDynamicClients) || maxDynamicClients <= 0) {
     throw new Error("SLNCTRZ_MAX_DYNAMIC_CLIENTS must be a positive integer");
+  }
+
+  const accessTokenTtlSeconds = Number(environment.SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS ?? "900");
+  if (
+    !Number.isSafeInteger(accessTokenTtlSeconds) ||
+    accessTokenTtlSeconds < 300 ||
+    accessTokenTtlSeconds > 86_400
+  ) {
+    throw new Error(
+      "SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS must be an integer seconds value from 300 to 86400"
+    );
   }
 
   const debateTimeout = (name: string, fallback: number): number => {
@@ -203,6 +215,7 @@ export function readRuntimeConfig(environment: NodeJS.ProcessEnv = process.env):
     publicMcpUrl,
     ...(ownerSecretHash === undefined || ownerSecretHash.length === 0 ? {} : { ownerSecretHash }),
     maxDynamicClients,
+    accessTokenTtlSeconds,
     debatePickupTimeoutMs,
     debateResponseTimeoutMs,
     controlHost,

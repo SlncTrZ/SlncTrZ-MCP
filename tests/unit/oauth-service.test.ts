@@ -1052,3 +1052,81 @@ describe("OAuthService", () => {
     expect(expiredWrites).toEqual([]);
   });
 });
+
+describe("access-token lifetime", () => {
+  function issueWithTtl(accessTokenTtlSeconds?: number) {
+    const events: AuthAuditEvent[] = [];
+    const service = new OAuthService({
+      issuer: new URL("https://mcp.example.com"),
+      resource: RESOURCE,
+      ownerSecretHash: createOwnerSecretHash(OWNER_SECRET),
+      audit: (event) => events.push(event),
+      ...(accessTokenTtlSeconds === undefined ? {} : { accessTokenTtlSeconds })
+    });
+    const clientId = registerTestClient(service);
+    const verifier = "t".repeat(43);
+    const pending = service.beginAuthorization({
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: "https://client.example.com/oauth/callback",
+      code_challenge: service.pkceChallenge(verifier),
+      code_challenge_method: "S256",
+      resource: RESOURCE.href,
+      scope: "mcp:tools"
+    });
+    const redirect = service.approveAuthorization(pending.transactionId, OWNER_SECRET);
+    const issued = service.exchangeAuthorizationCode({
+      grant_type: "authorization_code",
+      code: redirect.searchParams.get("code") ?? "",
+      client_id: clientId,
+      redirect_uri: "https://client.example.com/oauth/callback",
+      code_verifier: verifier,
+      resource: RESOURCE.href
+    });
+    return { service, issued, events };
+  }
+
+  it("defaults to fifteen minutes and honours a configured lifetime", () => {
+    expect(issueWithTtl().issued.expires_in).toBe(900);
+    expect(issueWithTtl(3_600).issued.expires_in).toBe(3_600);
+  });
+
+  it("rejects lifetimes outside the bounded range", () => {
+    expect(() => issueWithTtl(299)).toThrow("accessTokenTtlSeconds");
+    expect(() => issueWithTtl(86_401)).toThrow("accessTokenTtlSeconds");
+  });
+});
+
+describe("rejected credential audit", () => {
+  it("audits one rejection per credential per window while every call still fails", async () => {
+    let now = 1_700_000_000;
+    const events: AuthAuditEvent[] = [];
+    const service = new OAuthService({
+      issuer: new URL("https://mcp.example.com"),
+      resource: RESOURCE,
+      ownerSecretHash: createOwnerSecretHash(OWNER_SECRET),
+      audit: (event) => events.push(event),
+      now: () => now
+    });
+
+    const rejections = async (token: string): Promise<void> => {
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await expect(service.verifyAccessToken(token)).rejects.toThrow(
+          "Invalid or expired access token"
+        );
+      }
+    };
+    const emitted = (): number => events.filter((event) => event.type === "token.rejected").length;
+
+    await rejections("at_stale_credential");
+    expect(emitted()).toBe(1);
+    now += 30;
+    await rejections("at_stale_credential");
+    expect(emitted()).toBe(1);
+    now += 31;
+    await rejections("at_stale_credential");
+    expect(emitted()).toBe(2);
+    await rejections("at_other_stale_credential");
+    expect(emitted()).toBe(3);
+  });
+});

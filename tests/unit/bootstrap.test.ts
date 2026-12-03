@@ -35,6 +35,7 @@ function runtimeConfig(stateRoot: string): RuntimeConfig {
     publicMcpUrl: new URL("https://mcp.example.test/mcp"),
     ownerSecretHash: createOwnerSecretHash("bootstrap test owner secret"),
     maxDynamicClients: 1,
+    accessTokenTtlSeconds: 900,
     controlHost: "127.0.0.1",
     controlPort: 0,
     telemetryEnabled: false,

@@ -24,6 +24,7 @@ function config(stateRoot: string): RuntimeConfig {
     port: 0,
     publicMcpUrl: new URL(RESOURCE),
     maxDynamicClients: 4,
+    accessTokenTtlSeconds: 900,
     controlHost: "127.0.0.1",
     controlPort: 0,
     telemetryEnabled: false,

@@ -254,6 +254,7 @@ describe.skipIf(process.platform !== "win32")(
           port,
           publicMcpUrl: new URL(`${origin}/mcp`),
           maxDynamicClients: 16,
+          accessTokenTtlSeconds: 900,
           controlHost: "127.0.0.1",
           controlPort,
           telemetryEnabled: false,
