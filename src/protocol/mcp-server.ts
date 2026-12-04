@@ -493,6 +493,43 @@ export function deliverToolResult<T>(result: T, delivery: ResultDelivery): T {
 const GATEWAY_ONLY_GUIDANCE =
   "You are connected with the Gateway-only surface profile. Coding/file/media/context/skills/task tools are hidden. Use core.ping, available debate.* and sac.* tools, connection.restrict for OAuth, and owner-enabled provider tools. Provider calls do not require a gateway harness context.";
 
+/**
+ * Harnesses group or truncate very large tool catalogs. Naming the priority provider explicitly
+ * keeps CyberBrain discoverable without relying on its position in a 598-tool response.
+ */
+const PROVIDER_DISCOVERY_GUIDANCE =
+  "Provider tools are namespaced per provider (for example cyberbrain.*). When a tool list is grouped, paginated or truncated, search the provider namespace before concluding a provider tool is unavailable. CyberBrain (cyberbrain.*) is the canonical knowledge and episodic memory store: search it for prior context and store durable facts there.";
+
+/**
+ * One bounded line per client per window recording how many tools the connection was offered.
+ * Client-side inventory is not observable here, so this is the server half of that comparison.
+ */
+const TOOL_SURFACE_LOG_WINDOW_MS = 60_000;
+const toolSurfaceLogAt = new Map<string, number>();
+
+function logToolSurface(
+  clientId: string | undefined,
+  surfaceProfile: SurfaceProfile,
+  count: number
+): void {
+  if (clientId === undefined) return;
+  const now = Date.now();
+  const key = `${clientId}|${surfaceProfile}`;
+  const previous = toolSurfaceLogAt.get(key);
+  if (previous !== undefined && now - previous < TOOL_SURFACE_LOG_WINDOW_MS) return;
+  if (toolSurfaceLogAt.size >= 1_024) toolSurfaceLogAt.clear();
+  toolSurfaceLogAt.set(key, now);
+  process.stderr.write(
+    `${JSON.stringify({
+      timestamp: new Date(now).toISOString(),
+      type: "tools.registered",
+      clientId,
+      surfaceProfile,
+      count
+    })}\n`
+  );
+}
+
 /** Build a fresh MCP server whose tool surface is filtered by principal and policy snapshot. */
 export function createMcpServer(options: McpServerOptions = {}): McpServer {
   const surfaceProfile = options.authenticatedConnection?.surfaceProfile ?? "full";
@@ -502,16 +539,19 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     instructions: fullSurface
       ? [
           agentHarness === undefined ? "" : buildAgentHarnessInstructions(agentHarness),
-          options.harnessRuntime === undefined ? "" : HARNESS_GUIDANCE
+          options.harnessRuntime === undefined ? "" : HARNESS_GUIDANCE,
+          PROVIDER_DISCOVERY_GUIDANCE
         ]
           .filter(Boolean)
           .join("\n\n")
-      : GATEWAY_ONLY_GUIDANCE
+      : `${GATEWAY_ONLY_GUIDANCE}\n\n${PROVIDER_DISCOVERY_GUIDANCE}`
   });
   // All tools, including harness and providers, use the same connection-bound formatter.
   const delivery = options.authenticatedConnection?.resultDelivery ?? "structured";
+  let registeredToolCount = 0;
   const registerTool = server.registerTool.bind(server);
   server.registerTool = ((...args: Parameters<typeof server.registerTool>) => {
+    registeredToolCount += 1;
     const callback = args[2];
     return registerTool(args[0], args[1], async (...callArgs: Parameters<typeof callback>) =>
       deliverToolResult(await callback(...callArgs), delivery)
@@ -529,6 +569,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     const tool = server.registerTool(...args);
     if (!isToolVisibleForProfile(surfaceProfile, { name: args[0], source: "builtin" })) {
       tool.disable();
+      registeredToolCount -= 1;
     }
     return tool;
   }) as typeof server.registerTool;
@@ -2430,6 +2471,8 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       );
     }
   }
+
+  logToolSurface(options.principal?.clientId, surfaceProfile, registeredToolCount);
 
   return server;
 }

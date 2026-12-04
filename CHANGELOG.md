@@ -2,6 +2,19 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
+## 0.4.14
+
+Date: 2026-12-04
+
+### Added
+
+- The MCP `initialize` response now tells every client that provider tools are namespaced and that `cyberbrain.*` is the canonical knowledge and memory store. Harnesses that group, paginate or truncate a large tool catalog therefore keep CyberBrain discoverable instead of silently dropping it.
+- Each connection records one bounded `tools.registered` line with the client identity, surface profile and the number of tools the gateway offered, so a client that ingests fewer tools can be diagnosed by comparison.
+
+### Fixed
+
+- A very large tool surface (598 tools across eight providers) no longer leaves CyberBrain effectively invisible to clients that keep only part of the list or rely on server instructions to know a provider exists.
+
 ## 0.4.13
 
 Date: 2026-12-03

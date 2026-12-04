@@ -128,6 +128,8 @@ describe("MCP initialize conformance", () => {
     expect(payload.result).toBeDefined();
     expect(payload.result?.instructions).toContain("SlncTrZ Product Agent Harness");
     expect(payload.result?.instructions).toContain(TEST_AGENT_HARNESS.content);
+    // CyberBrain must stay discoverable even when a client truncates a very large tool list.
+    expect(payload.result?.instructions).toContain("cyberbrain.*");
   });
 
   it("serves 2026-07-28 tools/list with the per-request modern envelope", async () => {
@@ -201,6 +203,7 @@ describe("MCP initialize conformance", () => {
     });
     expect(payload.result?.instructions).toContain("SlncTrZ Product Agent Harness");
     expect(payload.result?.instructions).toContain(TEST_AGENT_HARNESS.content);
+    expect(payload.result?.instructions).toContain("cyberbrain.*");
   });
 
   it("exposes the same canonical harness through core.ping fallback", async () => {
