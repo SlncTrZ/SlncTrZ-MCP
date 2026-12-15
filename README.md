@@ -14,13 +14,13 @@ Keep using the chat app or coding agent you already work with.
   <a href="#quick-start">Quick start</a> · <a href="docs/AGENTS_CHAT.md">Agents Chat</a> · <a href="docs/USER_GUIDE.md">User Guide</a> · <a href="https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest">Latest release</a>
 </p>
 
-## What's new in v0.5.0-rc.1
+## What's new in v0.5.0
 
 - **Smaller catalogs:** choose provider IDs per OAuth connection. Discovery reflects the providers actually available on that connection.
 - **Agent collaboration:** manage [Agents Chat](docs/AGENTS_CHAT.md) identities and decide when to start an Owner-created debate.
 - **Operations:** check launcher compatibility and configure access-token lifetime without changing existing token expirations.
 
-Read the [v0.5.0-rc.1 release notes](docs/releases/v0.5.0-rc.1.md) before upgrading. Check [Latest](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for stable builds.
+Read the [v0.5.0 release notes](docs/releases/v0.5.0.md) before upgrading. Check [Latest](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for stable builds.
 
 ## What can you do?
 
@@ -148,11 +148,11 @@ See [Security](SECURITY.md) and [Backup and Restore](docs/BACKUP_RESTORE.md).
 | Add MCP providers or custom skills    | [MCP Servers](MCP_SERVERS.md) · [Harness](docs/HARNESS.md)        |
 | Diagnose or update an installation    | [Troubleshooting](docs/TROUBLESHOOTING.md)                        |
 | Contribute or inspect the design      | [Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) |
-| Planned upgrades and release evidence | [Plan](PLAN.md) · [Release Notes](docs/releases/v0.5.0-rc.1.md)   |
+| Planned upgrades and release evidence | [Plan](PLAN.md) · [Release Notes](docs/releases/v0.5.0.md)        |
 | Browse all documentation              | [Documentation index](docs/README.md)                             |
 
 Linux x64 and Windows x64 are the standalone release targets. See the
-[v0.5.0-rc.1 notes](docs/releases/v0.5.0-rc.1.md) for migration and rollback. Stable publication
+[v0.5.0 notes](docs/releases/v0.5.0.md) for migration and rollback. Stable publication
 requires the signed workflow's public installation and browser gates. Check the
 [latest published release](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest)
 for current availability. Source, published release and running process are separate

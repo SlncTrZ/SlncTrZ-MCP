@@ -2,12 +2,13 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
-## 0.5.0-rc.1
+## 0.5.0
 
 Date: 2026-12-15
 
 ### Added
 
+- The v0.5.0 tag now identifies this stable release. The October build was never promoted; its [original source](https://github.com/SlncTrZ/SlncTrZ-MCP/commit/60c72ab0678f6c730ea3b85f89e348586bcafcf6) is retained for historical reference.
 - Per-grant provider selection, adaptive discovery, provider availability diagnostics and Owner-managed debate lobbies.
 - Agent lifecycle management and launcher compatibility checks.
 
@@ -220,7 +221,7 @@ Date: 2026-10-08
 ### Release identity
 
 - Publish this upgrade as v0.4.2 at the owner's request.
-- The existing v0.5.0 tag/candidate remains unchanged as a superseded prerelease; its browser startup gate failed before stable promotion.
+- The October build at `60c72ab` failed its browser startup gate before stable promotion.
 
 ## 0.5.0 (superseded prerelease)
 
