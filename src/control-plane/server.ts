@@ -249,8 +249,33 @@ export function createControlPlaneServer(options: ControlPlaneOptions): Server {
           audit("error");
           return;
         }
-        if (grantMutation) options.connections.setGrantProfile(parsed.id, parsed.profile);
-        else options.connections.setClientDefault(parsed.id, parsed.profile);
+        if (grantMutation) {
+          try {
+            options.connections.setGrantProfile(parsed.id, parsed.profile);
+          } catch (error) {
+            if (error instanceof Error && error.message === "oauth_grant_not_found") {
+              sendJson(res, 404, {
+                error: { code: "unknown_grant", message: "Connection grant no longer exists" }
+              });
+              audit("error");
+              return;
+            }
+            if (
+              error instanceof Error &&
+              error.message === "gateway_only_grant_cannot_be_promoted"
+            ) {
+              sendJson(res, 409, {
+                error: {
+                  code: "gateway_only_grant_cannot_be_promoted",
+                  message: "Gateway-only connections cannot be promoted to Full"
+                }
+              });
+              audit("error");
+              return;
+            }
+            throw error;
+          }
+        } else options.connections.setClientDefault(parsed.id, parsed.profile);
         sendJson(
           res,
           200,

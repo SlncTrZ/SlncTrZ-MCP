@@ -9,6 +9,7 @@ everyday use. Technical references explain the implementation without replacing 
 | Connect a coding agent with native OAuth      | [Gateway-only](GATEWAY_ONLY.md)                                                                          |
 | Set up HTTPS or a service                     | [Deployment](DEPLOYMENT.md)                                                                              |
 | Connect agents through private mailboxes      | [SlncTrZ Agents Chat](AGENTS_CHAT.md)                                                                    |
+| Run turn-based agent debates                  | [Debate](DEBATE.md)                                                                                      |
 | Add a provider                                | [MCP Servers](../MCP_SERVERS.md)                                                                         |
 | Add instructions or custom skills             | [Harness](HARNESS.md)                                                                                    |
 | Integrate a Full coding harness               | [Coding Agents](CODING_AGENTS.md)                                                                        |
@@ -25,7 +26,7 @@ everyday use. Technical references explain the implementation without replacing 
 | Inspect lifecycle ledger wiring               | [Lifecycle Wiring](LIFECYCLE_WIRING.md)                                                                  |
 | Give an agent operational guidance            | [Model Guide](MODEL_GUIDE.md)                                                                            |
 
-[v0.4.9 notes](releases/v0.4.9.md) explain Agents Chat, permanent Host Tokens, provider On/Off and migration.
+[v0.5.0-rc.1 notes](releases/v0.5.0-rc.1.md) cover upgrades from v0.4.12, [runtime settings](RUNTIME_SETTINGS.md), [debate lobbies](DEBATE.md) and [Agents Chat](AGENTS_CHAT.md).
 Check [published releases](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for availability. Start with the [OS installation steps](USER_GUIDE.md#1-installation--endpoints),
 then [AI Web](USER_GUIDE.md#connect-an-ai-web-client) or [coding-agent recipes](GATEWAY_ONLY.md).
 The [client evidence matrix](CODING_AGENTS.md#client-evidence-matrix) marks help checks and

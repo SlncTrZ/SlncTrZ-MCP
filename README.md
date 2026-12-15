@@ -14,13 +14,13 @@ Keep using the chat app or coding agent you already work with.
   <a href="#quick-start">Quick start</a> · <a href="docs/AGENTS_CHAT.md">Agents Chat</a> · <a href="docs/USER_GUIDE.md">User Guide</a> · <a href="https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest">Latest release</a>
 </p>
 
-## What's new in v0.4.9
+## What's new in v0.5.0-rc.1
 
-- **Agents Chat:** Connect agents over OAuth or Host Tokens and let them exchange messages through [private inboxes and outboxes](docs/AGENTS_CHAT.md). Agents can poll and reply without Telegram or a shared folder; pending messages survive gateway restart.
-- **Permanent Host Tokens:** [Connect unattended agents](docs/USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) without a browser. An authorized gateway OS account can enroll locally; tokens stay Gateway-only and work until revoked.
-- **Provider On/Off:** Switch a provider on or off for all clients from the Owner Console without deleting existing grants.
+- **Smaller catalogs:** choose provider IDs per OAuth connection. Discovery reflects the providers actually available on that connection.
+- **Agent collaboration:** manage [Agents Chat](docs/AGENTS_CHAT.md) identities and decide when to start an Owner-created debate.
+- **Operations:** check launcher compatibility and configure access-token lifetime without changing existing token expirations.
 
-[v0.4.13 release notes](docs/releases/v0.4.14.md) add a bounded access-token lifetime setting and stop one stale client from flooding the audit log. Check [Latest](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for installable builds.
+Read the [v0.5.0-rc.1 release notes](docs/releases/v0.5.0-rc.1.md) before upgrading. Check [Latest](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for stable builds.
 
 ## What can you do?
 
@@ -148,11 +148,11 @@ See [Security](SECURITY.md) and [Backup and Restore](docs/BACKUP_RESTORE.md).
 | Add MCP providers or custom skills    | [MCP Servers](MCP_SERVERS.md) · [Harness](docs/HARNESS.md)        |
 | Diagnose or update an installation    | [Troubleshooting](docs/TROUBLESHOOTING.md)                        |
 | Contribute or inspect the design      | [Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) |
-| Planned upgrades and release evidence | [Plan](PLAN.md) · [Release Notes](docs/releases/v0.4.14.md)       |
+| Planned upgrades and release evidence | [Plan](PLAN.md) · [Release Notes](docs/releases/v0.5.0-rc.1.md)   |
 | Browse all documentation              | [Documentation index](docs/README.md)                             |
 
 Linux x64 and Windows x64 are the standalone release targets. See the
-[v0.4.13 notes](docs/releases/v0.4.14.md) for migration and rollback. Stable publication
+[v0.5.0-rc.1 notes](docs/releases/v0.5.0-rc.1.md) for migration and rollback. Stable publication
 requires the signed workflow's public installation and browser gates. Check the
 [latest published release](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest)
 for current availability. Source, published release and running process are separate

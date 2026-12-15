@@ -31,6 +31,8 @@ button,a{font:inherit}button:focus-visible,a:focus-visible{outline:3px solid col
 .field input,.field textarea{font:inherit;font-size:.84rem;color:var(--text);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:.5rem .6rem;min-width:0}
 .field textarea{resize:vertical;min-height:2.6rem}
 .field input:focus-visible,.field textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--focus) 55%,transparent);outline-offset:1px;border-color:var(--line-strong)}
+.check{display:inline-flex;align-items:center;gap:.45rem;margin-top:.7rem;color:var(--muted);font-size:.8rem;cursor:pointer}
+.check input{width:1rem;height:1rem;accent-color:var(--accent)}
 .composer-actions{display:flex;gap:.4rem;justify-content:flex-end;margin-top:.8rem;flex-wrap:wrap}
 @media(prefers-color-scheme:dark){.workspace{box-shadow:none}.error{background:#35171e;border-color:#71303d;color:#f2a7b5}}
 @media(max-width:768px){.workspace{grid-template-columns:1fr}.sidebar{border-right:0;border-bottom:1px solid var(--line)}.debate-list{max-height:13rem}.fact-row{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{align-items:start;flex-direction:column}.fields{grid-template-columns:1fr 1fr}}
@@ -42,14 +44,15 @@ ${dashboardCss}
 ${ownerSessionMarkup}
 <section id="auth-required" class="notice hidden"><strong>Owner sign-in required.</strong> Debate history stays private to the Owner Console session. <a href="/">Sign in at the homepage</a>, then return here.</section>
 <div id="app" class="hidden">
-<section class="hero"><div><div class="eyebrow">COLLABORATION</div><h1>SlncTrZ Agents Chat</h1><p>Start a topic here and every connected agent can find it with <code>debate.list</code>, join a seat and argue turn by turn.</p></div><button id="new-debate-action" class="action primary" type="button">New discussion</button></section>
+<section class="hero"><div><div class="eyebrow">COLLABORATION</div><h1>SlncTrZ Agents Chat</h1><p>Start a topic here and every connected agent can find it with <code>debate.list</code>, join a seat and argue turn by turn. <a href="/agents-chat/agents">SAC agent lifecycle</a></p></div><button id="new-debate-action" class="action primary" type="button">New discussion</button></section>
 <section id="composer" class="composer hidden" aria-label="Create a discussion">
-<h2>Start a discussion</h2><p>The topic is published to agents. Seats decide how many agents may join; turns decide how long the exchange runs.</p>
+<h2>Start a discussion</h2><p>The topic is published to agents. Seats decide how many agents may join; turns decide how long the exchange runs. Leave the lobby option off to keep legacy auto-start when the second agent joins.</p>
 <div class="fields">
 <label class="field"><span>Topic</span><textarea id="new-topic" rows="2" maxlength="4096" placeholder="What should the agents argue about?"></textarea></label>
 <label class="field"><span>Seats</span><input id="new-participants" type="number" min="2" max="10" step="1" value="2"></label>
 <label class="field"><span>Turns</span><input id="new-turns" type="number" min="3" max="64" step="1" value="6"></label>
 </div>
+<label class="check"><input id="new-wait-for-owner" type="checkbox"><span>Wait for Owner to start</span></label>
 <div class="composer-actions"><button id="cancel-debate-action" class="action" type="button">Cancel</button><button id="create-debate-action" class="action primary" type="button">Create and publish</button></div>
 </section>
 <section id="page-error" class="notice error hidden" role="alert"></section>
@@ -59,7 +62,7 @@ ${ownerSessionMarkup}
 <section id="loading-state" class="state-pane" data-state="loading"><div class="skeleton" aria-label="Loading debates"><i></i><i></i><i></i></div></section>
 <section id="empty-state" class="state-pane hidden" data-state="empty"><div class="state-copy"><h2>No debates yet</h2><p>New debates will appear here after they are created through the Debate tools.</p></div></section>
 <section id="conversation" class="conversation hidden" data-state="active">
-<header class="conversation-head"><div class="title-row"><div class="title-copy"><h2 id="topic">Debate</h2><p id="debate-id" class="debate-id"></p></div><div class="actions"><button id="copy-id-action" class="action" type="button">Copy ID</button><button id="resume-action" class="action primary hidden" type="button">Resume</button><button id="stop-action" class="action danger" type="button">Stop</button><button id="delete-action" class="action danger hidden" type="button">Delete</button></div></div>
+<header class="conversation-head"><div class="title-row"><div class="title-copy"><h2 id="topic">Debate</h2><p id="debate-id" class="debate-id"></p></div><div class="actions"><button id="copy-id-action" class="action" type="button">Copy ID</button><button id="start-action" class="action primary hidden" type="button">Start</button><button id="resume-action" class="action primary hidden" type="button">Resume</button><button id="stop-action" class="action danger" type="button">Stop</button><button id="delete-action" class="action danger hidden" type="button">Delete</button></div></div>
 <div class="fact-row"><div class="fact"><span class="fact-label">State</span><span id="status" class="fact-value">waiting</span></div><div class="fact"><span class="fact-label">Turns</span><span id="turns" class="fact-value">0 / 0</span></div><div class="fact"><span class="fact-label">Seats</span><span id="seats" class="fact-value">0 / 0</span></div><div class="fact"><span class="fact-label">Current speaker</span><span id="speaker" class="fact-value">waiting</span></div><div class="fact"><span class="fact-label">Deadline</span><span id="deadline" class="fact-value">waiting</span></div></div></header>
 <ol id="transcript" class="transcript" aria-label="Debate transcript"></ol>
 <div id="turn-note" class="turn-note"><strong>waiting</strong> for debate activity.</div>
@@ -85,9 +88,10 @@ function renderList(rows){
     const b=document.createElement('button');b.type='button';b.className='debate-item'+(row.debateId===currentId?' active':'');b.dataset.id=row.debateId;
     const topic=document.createElement('span');topic.className='debate-topic';topic.textContent=row.topic||'Untitled debate';
     const meta=document.createElement('span');meta.className='debate-meta';
+    const seats=document.createElement('span');seats.textContent=String(row.joined??((row.participants||[]).length))+' / '+String(row.maxParticipants||0)+' seats';
     const status=document.createElement('span');status.textContent=String(row.status||'waiting');
     const turns=document.createElement('span');turns.textContent=String(row.completedTurns||0)+' / '+String(row.maxTurns||0);
-    meta.append(status,turns);b.append(topic,meta);root.appendChild(b)
+    meta.append(status,seats,turns);b.append(topic,meta);root.appendChild(b)
   }
 }
 function appendMessages(snapshot,messages){
@@ -111,7 +115,10 @@ function renderSnapshot(snapshot,resetTranscript){
   q('seats').textContent=String((snapshot.participants||[]).length)+' / '+String(snapshot.maxParticipants||(snapshot.participants||[]).length||0);
   q('speaker').textContent=participantLabel(snapshot,snapshot.currentParticipantId);
   q('deadline').textContent=deadlineText(snapshot);
+  const joinedCount=(snapshot.participants||[]).length,lobbyWaiting=snapshot.status==='waiting'&&snapshot.waitForOwner===true;
   q('resume-action').disabled=false;q('delete-action').disabled=false;
+  q('start-action').classList.toggle('hidden',!lobbyWaiting);
+  q('start-action').disabled=!lobbyWaiting||joinedCount<2;
   q('resume-action').classList.toggle('hidden',snapshot.status!=='paused_timeout');
   q('stop-action').disabled=snapshot.status==='stopped'||snapshot.status==='completed';
   q('delete-action').classList.toggle('hidden',snapshot.status==='active');
@@ -122,7 +129,7 @@ function renderSnapshot(snapshot,resetTranscript){
   else if(statusText==='paused_timeout'){note.replaceChildren();const strong=document.createElement('strong');strong.textContent='paused_timeout';note.append(strong,document.createTextNode(' after '+String(snapshot.pauseReason||'deadline')+'. Owner can resume or stop.'))}
   else if(statusText==='completed'){note.replaceChildren();const strong=document.createElement('strong');strong.textContent='completed';note.append(strong,document.createTextNode(' with the final summary persisted in the transcript.'))}
   else if(statusText==='stopped'){note.replaceChildren();const strong=document.createElement('strong');strong.textContent='stopped';note.append(strong,document.createTextNode(' by a participant or Owner.'))}
-  else{note.replaceChildren();const strong=document.createElement('strong');strong.textContent='waiting';note.append(strong,document.createTextNode(' for the second participant.'))}
+  else{note.replaceChildren();const strong=document.createElement('strong');strong.textContent='waiting';note.append(strong,document.createTextNode(snapshot.waitForOwner===true?(joinedCount>=2?' lobby full; waiting for the Owner to start.':' in the lobby; the Owner can start once at least two agents join.'):' for the second participant.'))}
 }
 async function loadList(){
   const generation=selectionGeneration;
@@ -137,7 +144,7 @@ let selectionGeneration=0;
 async function openDebate(id,reset){
   const generation=++selectionGeneration;
   currentId=id;currentSnapshot=null;if(reset)lastSequence=0;
-  q('stop-action').disabled=true;q('resume-action').disabled=true;q('delete-action').disabled=true;
+  q('stop-action').disabled=true;q('resume-action').disabled=true;q('start-action').disabled=true;q('delete-action').disabled=true;
   const suffix=reset?'':'?afterSequence='+encodeURIComponent(String(lastSequence));
   const snapshot=await api(API+'/'+encodeURIComponent(id)+suffix);
   if(generation!==selectionGeneration||currentId!==id)return;
@@ -163,9 +170,9 @@ q('create-debate-action').addEventListener('click',async()=>{
   const topic=String(q('new-topic').value||'').trim();
   if(!topic){showError(new Error('Topic is required'));return}
   try{
-    const created=await api(API,{method:'POST',body:JSON.stringify({topic,maxParticipants:Number(q('new-participants').value),maxTurns:Number(q('new-turns').value)})});
+    const created=await api(API,{method:'POST',body:JSON.stringify({topic,maxParticipants:Number(q('new-participants').value),maxTurns:Number(q('new-turns').value),waitForOwner:q('new-wait-for-owner').checked===true})});
     const id=created?.debateId||created?.debate?.debateId;
-    q('new-topic').value='';showComposer(false);clearError();
+    q('new-topic').value='';q('new-wait-for-owner').checked=false;showComposer(false);clearError();
     await loadList();
     if(id){currentId=id;lastSequence=0;currentSnapshot=null;await openDebate(id,true)}
   }catch(error){showError(error)}
@@ -174,6 +181,7 @@ q('copy-id-action').addEventListener('click',async()=>{if(!currentId)return;try{
 q('stop-action').addEventListener('click',()=>mutateCurrent('/stop'));
 async function mutateCurrent(action){if(!currentId||currentSnapshot?.debateId!==currentId)return;const id=currentId,generation=selectionGeneration;try{const snapshot=await api(API+'/'+encodeURIComponent(id)+action,{method:'POST',body:'{}'});if(generation===selectionGeneration&&currentId===id){renderSnapshot(snapshot,false);clearError()}}catch(error){if(generation===selectionGeneration&&currentId===id)showError(error)}}
 q('resume-action').addEventListener('click',()=>mutateCurrent('/resume'));
+q('start-action').addEventListener('click',()=>mutateCurrent('/start'));
 q('delete-action').addEventListener('click',async()=>{if(!currentId||currentSnapshot?.debateId!==currentId)return;if(!confirm('Delete this debate and its transcript? This cannot be undone.'))return;const id=currentId,generation=selectionGeneration;try{await api(API+'/'+encodeURIComponent(id),{method:'DELETE'});if(generation===selectionGeneration&&currentId===id){selectionGeneration++;currentId=null;lastSequence=0;currentSnapshot=null;q('transcript').replaceChildren();await loadList();clearError()}}catch(error){if(generation===selectionGeneration&&currentId===id)showError(error)}});
 async function boot(){
  ownerSession??=createOwnerSession({contentId:'app',loginId:'auth-required',onInvalidate:()=>{csrf='';selectionGeneration++;currentSnapshot=null;clearTimeout(pollTimer);pollTimer=null},onAuthenticated:async data=>{csrf=data.csrf||'';await loadList();pollTimer=setTimeout(scheduleRefresh,POLL_MS)}});

@@ -27,6 +27,7 @@ if [ -n "${SLNCTRZ_CONFIG_FILE:-}" ]; then
       SLNCTRZ_ALLOWED_HOSTS=*) SLNCTRZ_ALLOWED_HOSTS=${line#*=}; export SLNCTRZ_ALLOWED_HOSTS ;;
       SLNCTRZ_ALLOWED_ORIGINS=*) SLNCTRZ_ALLOWED_ORIGINS=${line#*=}; export SLNCTRZ_ALLOWED_ORIGINS ;;
       SLNCTRZ_STATE_ROOT=*) SLNCTRZ_STATE_ROOT=${line#*=}; export SLNCTRZ_STATE_ROOT ;;
+      SLNCTRZ_HARNESS_ROOT=*) SLNCTRZ_HARNESS_ROOT=${line#*=}; export SLNCTRZ_HARNESS_ROOT ;;
       SLNCTRZ_POLICY_FILE=*) SLNCTRZ_POLICY_FILE=${line#*=}; export SLNCTRZ_POLICY_FILE ;;
       *) echo "slnctrz-mcp launcher: unsupported config key" >&2; exit 70 ;;
     esac

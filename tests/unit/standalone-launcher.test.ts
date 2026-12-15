@@ -1,8 +1,9 @@
-import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
+import { RUNTIME_ENV_KEY_ORDER } from "../../src/standalone/runtime-env-file.js";
 
 const cleanup: string[] = [];
 
@@ -37,6 +38,13 @@ async function run(
 }
 
 describe("standalone launcher config allowlist", () => {
+  it("accepts every canonical managed runtime key in the shipped launcher asset", async () => {
+    const launcher = await readFile("config/systemd/slnctrz-mcp-launcher.sh", "utf8");
+    for (const key of RUNTIME_ENV_KEY_ORDER) {
+      expect(launcher).toContain(`${key}=*)`);
+    }
+  });
+
   it.skipIf(process.platform === "win32")(
     "accepts all supported non-secret runtime keys and rejects unknown keys",
     async () => {
@@ -50,7 +58,7 @@ describe("standalone launcher config allowlist", () => {
         executable,
         [
           "#!/bin/sh",
-          `printf '%s|%s|%s|%s|%s|%s\\n' "$SLNCTRZ_MAX_DYNAMIC_CLIENTS" "$SLNCTRZ_CONTROL_PORT" "$SLNCTRZ_TELEMETRY_ENABLED" "$SLNCTRZ_ALLOWED_HOSTS" "$SLNCTRZ_ALLOWED_ORIGINS" "$SLNCTRZ_POLICY_FILE"`
+          `printf '%s|%s|%s|%s|%s|%s|%s\\n' "$SLNCTRZ_MAX_DYNAMIC_CLIENTS" "$SLNCTRZ_CONTROL_PORT" "$SLNCTRZ_TELEMETRY_ENABLED" "$SLNCTRZ_ALLOWED_HOSTS" "$SLNCTRZ_ALLOWED_ORIGINS" "$SLNCTRZ_POLICY_FILE" "$SLNCTRZ_HARNESS_ROOT"`
         ].join("\n"),
         "utf8"
       );
@@ -82,6 +90,7 @@ describe("standalone launcher config allowlist", () => {
           "SLNCTRZ_ALLOWED_HOSTS=localhost,127.0.0.1",
           "SLNCTRZ_ALLOWED_ORIGINS=localhost,127.0.0.1",
           "SLNCTRZ_STATE_ROOT=/tmp/slnctrz-state",
+          "SLNCTRZ_HARNESS_ROOT=/tmp/slnctrz-harness",
           "SLNCTRZ_POLICY_FILE=/tmp/slnctrz-state/policy.json",
           ""
         ].join("\n"),
@@ -95,7 +104,7 @@ describe("standalone launcher config allowlist", () => {
       });
       expect(accepted.code).toBe(0);
       expect(accepted.stdout.trim()).toBe(
-        "2048|3999|false|localhost,127.0.0.1|localhost,127.0.0.1|/tmp/slnctrz-state/policy.json"
+        "2048|3999|false|localhost,127.0.0.1|localhost,127.0.0.1|/tmp/slnctrz-state/policy.json|/tmp/slnctrz-harness"
       );
 
       const installedLauncher = join(root, "slnctrz-mcp-launcher");
@@ -107,7 +116,7 @@ describe("standalone launcher config allowlist", () => {
       });
       expect(inferredInstallRoot.code).toBe(0);
       expect(inferredInstallRoot.stdout.trim()).toBe(
-        "2048|3999|false|localhost,127.0.0.1|localhost,127.0.0.1|/tmp/slnctrz-state/policy.json"
+        "2048|3999|false|localhost,127.0.0.1|localhost,127.0.0.1|/tmp/slnctrz-state/policy.json|/tmp/slnctrz-harness"
       );
 
       await writeFile(config, "SLNCTRZ_UNKNOWN=value\n", "utf8");

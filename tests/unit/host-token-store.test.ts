@@ -179,6 +179,53 @@ describe("host token store", () => {
     expect(() => store.authenticate(issued.token, -1)).toThrow("invalid_host_token_time");
   });
 
+  it("debounces lastUsedAt persistence while auditing every use and preserving revoke", () => {
+    const store = new HostTokenStore(":memory:");
+    stores.push(store);
+    const issued = store.issue("debounce", 1000);
+    expect(store.authenticate(issued.token, 1001)?.lastUsedAt).toBe(1001);
+    expect(store.list()[0]?.lastUsedAt).toBe(1001);
+    expect(store.authenticate(issued.token, 1020)?.lastUsedAt).toBe(1020);
+    expect(store.list()[0]?.lastUsedAt).toBe(1001);
+    expect(store.authenticate(issued.token, 1061)?.lastUsedAt).toBe(1061);
+    expect(store.list()[0]?.lastUsedAt).toBe(1061);
+    expect(store.audit().filter(({ event }) => event === "used")).toHaveLength(3);
+    expect(store.revoke(issued.metadata.tokenId, 1062)).toBe(true);
+    expect(store.authenticate(issued.token, 1063)).toBeUndefined();
+    expect(store.audit().at(-1)?.event).toBe("revoked");
+    expect(() => new HostTokenStore(":memory:", { lastUsedDebounceSeconds: -1 })).toThrow(
+      "invalid_host_token_debounce"
+    );
+  });
+
+  it("amortizes bounded audit pruning without exceeding the configured row limit", () => {
+    const maxAuditRows = 2048;
+    const store = new HostTokenStore(":memory:", { maxAuditRows });
+    stores.push(store);
+    const issued = store.issue("bounded", 100);
+    for (let index = 1; index <= maxAuditRows; index += 1) {
+      expect(store.authenticate(issued.token, 100 + index)).toBeDefined();
+    }
+    // One issued event plus maxAuditRows uses triggers the first O(1) batch prune (64 rows).
+    const prunedLength = maxAuditRows - 63;
+    expect(store.audit()).toHaveLength(prunedLength);
+    for (let index = 0; index < 10; index += 1) {
+      store.authenticate(issued.token, 5000 + index);
+    }
+    expect(store.audit()).toHaveLength(prunedLength + 10);
+    for (let index = 0; index < 53; index += 1) {
+      store.authenticate(issued.token, 6000 + index);
+    }
+    expect(store.audit()).toHaveLength(maxAuditRows);
+    store.authenticate(issued.token, 7000);
+    expect(store.audit()).toHaveLength(prunedLength);
+    expect(store.audit().length).toBeLessThanOrEqual(maxAuditRows);
+    expect(store.revoke(issued.metadata.tokenId, 7001)).toBe(true);
+    const audit = store.audit();
+    expect(audit.length).toBeLessThanOrEqual(maxAuditRows);
+    expect(audit.at(-1)).toMatchObject({ event: "revoked", at: 7001 });
+  });
+
   it("rejects capacity without evicting active credentials", () => {
     const store = new HostTokenStore(":memory:");
     stores.push(store);

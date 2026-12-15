@@ -228,7 +228,7 @@ describe("durable Debate service", () => {
     secondRestart.close();
 
     const database = new DatabaseSync(path, { readOnly: true });
-    expect(database.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 2 });
+    expect(database.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 3 });
     database.close();
   });
 
@@ -1016,7 +1016,7 @@ describe("durable Debate service", () => {
           nickname: "Delta",
           connectionId: "grant-d"
         }),
-      "debate_already_joined"
+      "debate_full"
     );
     expectDebateError(
       () =>
@@ -1110,5 +1110,281 @@ describe("durable Debate service", () => {
     );
     expectDebateError(() => service.list({ status: "bogus" as never }), "invalid_input");
     service.close();
+  });
+
+  it("reports seat-aware discovery joined/maxParticipants/joinable with caller connection awareness", async () => {
+    const path = await databasePath();
+    const ids = ["debate-seats", "p-a", "p-b", "p-c"];
+    const service = createDebateService(path, { id: () => ids.shift() ?? "unexpected-id" });
+
+    const topic = service.createAsOwner({
+      topic: "Seat discovery",
+      maxTurns: 5,
+      maxParticipants: 3
+    });
+    expect(service.list({ status: "waiting" })[0]).toMatchObject({
+      debateId: topic.debateId,
+      joined: 0,
+      maxParticipants: 3,
+      joinable: true,
+      waitForOwner: false
+    });
+
+    service.join({ debateId: topic.debateId, nickname: "A", connectionId: "grant-a" });
+    expect(service.list({ status: "waiting", connectionId: "grant-a" })[0]).toMatchObject({
+      joined: 1,
+      maxParticipants: 3,
+      joinable: false
+    });
+    expect(service.list({ status: "waiting", connectionId: "grant-b" })[0]).toMatchObject({
+      joined: 1,
+      maxParticipants: 3,
+      joinable: true
+    });
+
+    service.join({ debateId: topic.debateId, nickname: "B", connectionId: "grant-b" });
+    expect(service.list({ status: "active", connectionId: "grant-c" })[0]).toMatchObject({
+      joined: 2,
+      maxParticipants: 3,
+      joinable: true
+    });
+
+    service.join({ debateId: topic.debateId, nickname: "C", connectionId: "grant-c" });
+    expect(service.list({ status: "active", connectionId: "grant-d" })[0]).toMatchObject({
+      joined: 3,
+      maxParticipants: 3,
+      joinable: false
+    });
+    expectDebateError(
+      () =>
+        service.join({
+          debateId: topic.debateId,
+          nickname: "D",
+          connectionId: "grant-d"
+        }),
+      "debate_full"
+    );
+    expect(service.listForOwner()[0]).toMatchObject({
+      debateId: topic.debateId,
+      joined: 3,
+      maxParticipants: 3,
+      joinable: false
+    });
+
+    service.stopAsOwner(topic.debateId);
+    expect(service.list({ status: "all", connectionId: "grant-d" })[0]).toMatchObject({
+      status: "stopped",
+      joined: 3,
+      joinable: false
+    });
+    service.close();
+  });
+
+  it("keeps an Owner lobby waiting until Owner start while preserving legacy auto-start by default", async () => {
+    const path = await databasePath();
+    let now = Date.parse("2026-09-20T15:00:00.000Z");
+    const ids = ["debate-legacy", "p-l1", "p-l2", "debate-lobby", "p-y1", "p-y2", "p-y3"];
+    const service = createDebateService(path, {
+      now: () => now,
+      id: () => ids.shift() ?? "unexpected-id",
+      pickupTimeoutMs: 30_000,
+      requestWaitMs: 250
+    });
+
+    const legacy = service.createAsOwner({
+      topic: "Legacy auto-start",
+      maxTurns: 4,
+      maxParticipants: 3
+    });
+    expect(legacy.waitForOwner).toBe(false);
+    service.join({ debateId: legacy.debateId, nickname: "L1", connectionId: "grant-l1" });
+    const legacyActive = service.join({
+      debateId: legacy.debateId,
+      nickname: "L2",
+      connectionId: "grant-l2"
+    });
+    expect(legacyActive.debate.status).toBe("active");
+    service.stopAsOwner(legacy.debateId);
+
+    const lobby = service.createAsOwner({
+      topic: "Owner lobby",
+      maxTurns: 4,
+      maxParticipants: 3,
+      waitForOwner: true
+    });
+    expect(lobby).toMatchObject({ status: "waiting", waitForOwner: true });
+    expect(service.list({ status: "waiting", connectionId: "grant-y1" })[0]).toMatchObject({
+      joined: 0,
+      maxParticipants: 3,
+      joinable: true,
+      waitForOwner: true
+    });
+    expectDebateError(() => service.startAsOwner(lobby.debateId), "start_not_allowed");
+
+    const first = service.join({
+      debateId: lobby.debateId,
+      nickname: "Y1",
+      connectionId: "grant-y1"
+    });
+    expect(first.debate).toMatchObject({ status: "waiting", currentParticipantId: null });
+    expectDebateError(() => service.startAsOwner(lobby.debateId), "start_not_allowed");
+
+    service.join({ debateId: lobby.debateId, nickname: "Y2", connectionId: "grant-y2" });
+    const stillLobby = service.join({
+      debateId: lobby.debateId,
+      nickname: "Y3",
+      connectionId: "grant-y3"
+    });
+    expect(stillLobby.debate).toMatchObject({
+      status: "waiting",
+      waitForOwner: true,
+      currentParticipantId: null,
+      pickupDeadlineAt: null
+    });
+    expect(stillLobby.debate.participants).toHaveLength(3);
+    expect(service.list({ status: "waiting", connectionId: "grant-y4" })[0]).toMatchObject({
+      joined: 3,
+      maxParticipants: 3,
+      joinable: false,
+      waitForOwner: true
+    });
+    expectDebateError(
+      () =>
+        service.join({
+          debateId: lobby.debateId,
+          nickname: "Y4",
+          connectionId: "grant-y4"
+        }),
+      "debate_full"
+    );
+
+    const firstAuth = auth(
+      lobby.debateId,
+      first.membership.participantId,
+      first.membership.membershipCredential,
+      "grant-y1"
+    );
+    const waiting = service.wait({ auth: firstAuth, afterSequence: 0, maxWaitMs: 200 });
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 10));
+    now += 1_000;
+    const started = service.startAsOwner(lobby.debateId);
+    expect(started).toMatchObject({
+      status: "active",
+      currentParticipantId: first.membership.participantId,
+      turnAssignedAt: new Date(now).toISOString(),
+      pickupDeadlineAt: new Date(now + 30_000).toISOString(),
+      turnAcknowledgedAt: null,
+      responseDeadlineAt: null
+    });
+    const woken = await waiting;
+    expect(woken.timedOut).toBe(false);
+    expect(woken.debate).toMatchObject({
+      status: "active",
+      currentParticipantId: first.membership.participantId
+    });
+    expectDebateError(() => service.startAsOwner(lobby.debateId), "start_not_allowed");
+    expectDebateError(
+      () =>
+        service.createAsOwner({
+          topic: "Bad flag",
+          maxTurns: 4,
+          waitForOwner: "yes" as never
+        }),
+      "invalid_input"
+    );
+
+    service.close();
+  });
+
+  it("migrates v2 Debate databases additively with legacy auto-start preserved", async () => {
+    const path = await databasePath();
+    const database = new DatabaseSync(path);
+    database.exec(`
+      CREATE TABLE debates (
+        debate_id TEXT PRIMARY KEY,
+        topic TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('waiting','active','paused_timeout','stopped','completed')),
+        sequence INTEGER NOT NULL,
+        max_turns INTEGER NOT NULL,
+        max_participants INTEGER NOT NULL,
+        completed_turns INTEGER NOT NULL,
+        finalizer_role TEXT NOT NULL CHECK(finalizer_role IN ('creator','joiner')),
+        current_participant_id TEXT,
+        turn_assigned_at TEXT,
+        pickup_deadline_at TEXT,
+        turn_acknowledged_at TEXT,
+        response_deadline_at TEXT,
+        pause_reason TEXT CHECK(pause_reason IS NULL OR pause_reason IN ('pickup_timeout','response_timeout')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        completed_at TEXT,
+        stopped_at TEXT
+      );
+      CREATE TABLE participants (
+        participant_id TEXT PRIMARY KEY,
+        debate_id TEXT NOT NULL REFERENCES debates(debate_id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK(role IN ('creator','joiner')),
+        nickname TEXT NOT NULL,
+        connection_id TEXT NOT NULL,
+        membership_hash TEXT NOT NULL,
+        joined_at TEXT NOT NULL,
+        UNIQUE(debate_id, connection_id)
+      );
+      CREATE TABLE messages (
+        message_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        debate_id TEXT NOT NULL REFERENCES debates(debate_id) ON DELETE CASCADE,
+        sequence INTEGER NOT NULL,
+        participant_id TEXT NOT NULL REFERENCES participants(participant_id),
+        author_nickname TEXT NOT NULL,
+        client_message_id TEXT NOT NULL,
+        content TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        is_final INTEGER NOT NULL CHECK(is_final IN (0,1)),
+        result_current_participant_id TEXT,
+        result_pickup_deadline_at TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(debate_id, sequence),
+        UNIQUE(debate_id, participant_id, client_message_id)
+      );
+      INSERT INTO debates (
+        debate_id, topic, status, sequence, max_turns, max_participants, completed_turns,
+        finalizer_role, created_at, updated_at
+      ) VALUES ('legacy-v2', 'Legacy v2 topic', 'waiting', 0, 4, 4, 0, 'joiner',
+                '2026-09-20T10:00:00.000Z', '2026-09-20T10:00:00.000Z');
+      INSERT INTO participants (
+        participant_id, debate_id, role, nickname, connection_id, membership_hash, joined_at
+      ) VALUES ('p-v2', 'legacy-v2', 'creator', 'Legacy', 'grant-v2',
+                '${"0".repeat(64)}', '2026-09-20T10:00:00.000Z');
+      PRAGMA user_version=2;
+    `);
+    database.close();
+
+    const service = createDebateService(path);
+    expect(service.listForOwner()[0]).toMatchObject({
+      debateId: "legacy-v2",
+      joined: 1,
+      maxParticipants: 4,
+      waitForOwner: false
+    });
+    const active = service.join({
+      debateId: "legacy-v2",
+      nickname: "New",
+      connectionId: "grant-v2-new"
+    });
+    expect(active.debate.status).toBe("active");
+    const lobby = service.createAsOwner({
+      topic: "Lobby after migration",
+      maxTurns: 4,
+      maxParticipants: 2,
+      waitForOwner: true
+    });
+    expect(lobby.waitForOwner).toBe(true);
+    service.close();
+
+    const migrated = new DatabaseSync(path, { readOnly: true });
+    expect(migrated.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 3 });
+    const columns = migrated.prepare("PRAGMA table_info(debates)").all() as { name?: string }[];
+    expect(columns.some((column) => column.name === "wait_for_owner")).toBe(true);
+    migrated.close();
   });
 });

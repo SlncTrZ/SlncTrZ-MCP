@@ -66,21 +66,31 @@ const docFiles = [
   "README.md",
   "PROVENANCE.md",
   "docs/DEPLOYMENT.md",
-  "docs/TROUBLESHOOTING.md"
+  "docs/TROUBLESHOOTING.md",
+  "PLAN.md",
+  "docs/README.md",
+  "docs/PROJECT_STATUS.md"
 ];
 for (const file of docFiles) {
   const filePath = join(root, file);
   let text = await readFile(filePath, "utf8");
-  text = text.replace(
-    RELEASE_LINE_MARKER,
-    (marker) => `${marker.startsWith("v") ? "v" : ""}${releaseLine}.x`
-  );
-  if (file === "README.md") {
-    text = text.replaceAll(
-      `docs/releases/v${previousVersion}.md`,
-      `docs/releases/v${requested}.md`
-    );
+  if (["README.md", "PLAN.md", "docs/README.md", "docs/PROJECT_STATUS.md"].includes(file)) {
+    text = text
+      .split("\n")
+      .map((line) =>
+        line.includes(`releases/v${previousVersion}.md`) ||
+        line.startsWith("## What's new in ") ||
+        line.startsWith(`## v${previousVersion} source candidate`)
+          ? line.replaceAll(`v${previousVersion}`, `v${requested}`)
+          : line
+      )
+      .join("\n");
   }
+  if (!["PLAN.md", "docs/README.md", "docs/PROJECT_STATUS.md"].includes(file))
+    text = text.replace(
+      RELEASE_LINE_MARKER,
+      (marker) => `${marker.startsWith("v") ? "v" : ""}${releaseLine}.x`
+    );
   await writeFile(filePath, text, "utf8");
 }
 

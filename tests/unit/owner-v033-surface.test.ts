@@ -37,7 +37,9 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
     const revokedGrants: string[] = [];
     const ownerStops: string[] = [];
     const ownerResumes: string[] = [];
+    const ownerStarts: string[] = [];
     const ownerDeletes: string[] = [];
+    const ownerCreates: { topic: string; waitForOwner?: boolean }[] = [];
     const web = createOwnerWebConsole({
       ownerSecretHash: createOwnerSecretHash("owner v033 passphrase"),
       policyStore: {
@@ -86,6 +88,10 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
         setGrantProfile(grantId, profile) {
           profiles.push({ grantId, profile });
         },
+        setProviders(grantId, providers) {
+          if (grantId !== "grant-1") throw new Error("oauth_grant_not_found");
+          expect(providers).toEqual(["sample"]);
+        },
         setResultDelivery(grantId, delivery) {
           if (grantId !== "grant-1") throw new Error("oauth_grant_not_found");
           if (delivery !== "structured" && delivery !== "full-content")
@@ -104,29 +110,41 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
         }
       },
       debates: {
-        createAsOwner: (input: { topic: string; maxTurns: number; maxParticipants?: number }) => ({
-          debateId: "owner-created",
-          topic: input.topic,
-          status: "waiting" as const,
-          sequence: 0,
-          maxTurns: input.maxTurns,
-          maxParticipants: input.maxParticipants ?? 2,
-          completedTurns: 0,
-          finalizerRole: "joiner" as const,
-          finalizerParticipantId: null,
-          currentParticipantId: null,
-          turnAssignedAt: null,
-          pickupDeadlineAt: null,
-          turnAcknowledgedAt: null,
-          responseDeadlineAt: null,
-          pauseReason: null,
-          createdAt: "2026-09-20T15:00:00.000Z",
-          updatedAt: "2026-09-20T15:00:00.000Z",
-          completedAt: null,
-          stoppedAt: null,
-          participants: [],
-          messages: []
-        }),
+        createAsOwner: (input: {
+          topic: string;
+          maxTurns: number;
+          maxParticipants?: number;
+          waitForOwner?: boolean;
+        }) => {
+          ownerCreates.push({
+            topic: input.topic,
+            ...(input.waitForOwner === undefined ? {} : { waitForOwner: input.waitForOwner })
+          });
+          return {
+            debateId: "owner-created",
+            topic: input.topic,
+            status: "waiting" as const,
+            sequence: 0,
+            maxTurns: input.maxTurns,
+            maxParticipants: input.maxParticipants ?? 2,
+            completedTurns: 0,
+            finalizerRole: "joiner" as const,
+            finalizerParticipantId: null,
+            currentParticipantId: null,
+            turnAssignedAt: null,
+            pickupDeadlineAt: null,
+            turnAcknowledgedAt: null,
+            responseDeadlineAt: null,
+            pauseReason: null,
+            waitForOwner: input.waitForOwner ?? false,
+            createdAt: "2026-09-20T15:00:00.000Z",
+            updatedAt: "2026-09-20T15:00:00.000Z",
+            completedAt: null,
+            stoppedAt: null,
+            participants: [],
+            messages: []
+          };
+        },
         listForOwner: () => [
           {
             debateId: "debate-1",
@@ -135,6 +153,9 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
             sequence: 1,
             maxTurns: 4,
             maxParticipants: 2,
+            joined: 2,
+            joinable: false,
+            waitForOwner: false,
             completedTurns: 1,
             finalizerParticipantId: "p1",
             currentParticipantId: "p2",
@@ -164,6 +185,7 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
           turnAcknowledgedAt: "2026-09-20T15:01:01.000Z",
           responseDeadlineAt: "2026-09-20T15:30:00.000Z",
           pauseReason: null,
+          waitForOwner: false,
           createdAt: "2026-09-20T15:00:00.000Z",
           updatedAt: "2026-09-20T15:01:00.000Z",
           completedAt: null,
@@ -202,6 +224,7 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
             turnAcknowledgedAt: null,
             responseDeadlineAt: null,
             pauseReason: null,
+            waitForOwner: false,
             createdAt: "2026-09-20T15:00:00.000Z",
             updatedAt: "2026-09-20T15:02:00.000Z",
             completedAt: null,
@@ -234,8 +257,36 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
             turnAcknowledgedAt: null,
             responseDeadlineAt: null,
             pauseReason: null,
+            waitForOwner: false,
             createdAt: "2026-09-20T15:00:00.000Z",
             updatedAt: "2026-09-20T15:03:00.000Z",
+            completedAt: null,
+            stoppedAt: null,
+            participants: [],
+            messages: []
+          };
+        },
+        startAsOwner: (debateId) => {
+          ownerStarts.push(debateId);
+          return {
+            debateId,
+            topic: "Owner lobby",
+            status: "active" as const,
+            sequence: 0,
+            maxTurns: 4,
+            maxParticipants: 2,
+            completedTurns: 0,
+            finalizerRole: "joiner" as const,
+            finalizerParticipantId: null,
+            currentParticipantId: "p1",
+            turnAssignedAt: "2026-09-20T15:04:00.000Z",
+            pickupDeadlineAt: "2026-09-20T15:06:00.000Z",
+            turnAcknowledgedAt: null,
+            responseDeadlineAt: null,
+            pauseReason: null,
+            waitForOwner: true,
+            createdAt: "2026-09-20T15:00:00.000Z",
+            updatedAt: "2026-09-20T15:04:00.000Z",
             completedAt: null,
             stoppedAt: null,
             participants: [],
@@ -377,6 +428,16 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
     expect(profile.status).toBe(200);
     expect(profiles).toEqual([{ grantId: "grant-1", profile: "gateway-only" }]);
 
+    const choose = async (providers: string[], grantId = "grant-1", token = csrf) =>
+      fetch(`${origin}/owner/api/connections/providers`, {
+        method: "PUT",
+        headers: { cookie, "content-type": "application/json", "x-slnctrz-csrf": token },
+        body: JSON.stringify({ grantId, providers })
+      });
+    expect((await choose(["sample"], "grant-1", "invalid")).status).toBe(403);
+    expect((await choose(["sample", "sample"])).status).toBe(400);
+    expect((await choose(["sample"], "gone")).status).toBe(404);
+    expect((await choose(["sample"])).status).toBe(200);
     const deliveryEndpoint = origin + "/owner/api/connections/result-delivery";
     expect(
       (
@@ -487,6 +548,40 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
     expect(await debates.json()).toEqual({
       debates: [expect.objectContaining({ debateId: "debate-1", status: "active" })]
     });
+
+    const createdLobby = await fetch(`${origin}/owner/api/debates`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json", "x-slnctrz-csrf": csrf },
+      body: JSON.stringify({
+        topic: "Owner lobby",
+        maxTurns: 4,
+        maxParticipants: 2,
+        waitForOwner: true
+      })
+    });
+    expect(createdLobby.status).toBe(201);
+    expect(await createdLobby.json()).toMatchObject({
+      debateId: "owner-created",
+      status: "waiting",
+      waitForOwner: true
+    });
+    expect(ownerCreates).toEqual([{ topic: "Owner lobby", waitForOwner: true }]);
+
+    const invalidWaitFlag = await fetch(`${origin}/owner/api/debates`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json", "x-slnctrz-csrf": csrf },
+      body: JSON.stringify({ topic: "Bad flag", maxTurns: 4, waitForOwner: "yes" })
+    });
+    expect(invalidWaitFlag.status).toBe(400);
+
+    const start = await fetch(`${origin}/owner/api/debates/owner-created/start`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json", "x-slnctrz-csrf": csrf },
+      body: "{}"
+    });
+    expect(start.status).toBe(200);
+    expect(await start.json()).toMatchObject({ debateId: "owner-created", status: "active" });
+    expect(ownerStarts).toEqual(["owner-created"]);
 
     const delta = await fetch(`${origin}/owner/api/debates/debate-1?afterSequence=1`, {
       headers: { cookie }

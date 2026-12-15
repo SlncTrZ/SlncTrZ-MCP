@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createSqliteOAuthGrantStore,
   type OAuthGrantStore
@@ -186,7 +186,19 @@ describe("surface profile and Debate integration", () => {
         })
       );
 
-    const nativeList = await rpc(nativeGatewayToken, "tools/list", {});
+    const inventory = vi.spyOn(process.stderr, "write");
+    const nativeList = await rpc(nativeGatewayToken, "tools/list", {})
+      .then((list) => {
+        const event = inventory.mock.calls
+          .map(([line]) => String(line))
+          .find((line) => line.includes('"type":"tools.registered"'));
+        expect(JSON.parse(event ?? "{}")).toMatchObject({
+          surfaceProfile: "gateway-only",
+          count: list.result?.tools?.length
+        });
+        return list;
+      })
+      .finally(() => inventory.mockRestore());
     expect(nativeList.result?.tools?.map((tool) => tool.name)).toContain("sample.echo");
     expect(nativeList.result?.tools?.map((tool) => tool.name)).not.toContain("core.read");
     const nativeEchoTool = nativeList.result?.tools?.find((tool) => tool.name === "sample.echo");
@@ -221,6 +233,20 @@ describe("surface profile and Debate integration", () => {
     expect(fullNames).toContain("sample.echo");
     expect(fullNames).toContain("debate.create");
     expect(fullNames).toContain("connection.restrict");
+    const choose = (ids: string[] | null) =>
+      grantStore.setProviders(firstConnection.grantId, ids, Math.floor(Date.now() / 1000));
+    choose([]);
+    const reduced = await rpc(firstToken, "tools/list", {});
+    expect(reduced.result?.tools?.map((t) => t.name)).not.toContain("sample.echo");
+    expect(reduced.result?.tools?.map((t) => t.name)).toContain("core.ping");
+    expect(
+      (await rpc(firstToken, "tools/call", { name: "sample.echo", arguments: {} })).error
+    ).toBeDefined();
+    choose(["sample"]);
+    expect((await rpc(firstToken, "tools/list", {})).result?.tools?.map((t) => t.name)).toContain(
+      "sample.echo"
+    );
+    choose(null);
     const fullEchoTool = fullList.result?.tools?.find((tool) => tool.name === "sample.echo");
     expect(fullEchoTool?.inputSchema?.properties?.slnctrzContext).toBeDefined();
     const fullPingTool = fullList.result?.tools?.find((tool) => tool.name === "core.ping");
@@ -415,5 +441,26 @@ describe("surface profile and Debate integration", () => {
       currentParticipantId: creatorId
     });
     expect(typeof correctConnection.result?.structuredContent?.turnAcknowledgedAt).toBe("string");
+
+    const discovered = await rpc(nativeGatewayToken, "tools/call", {
+      name: "debate.list",
+      arguments: { status: "active" }
+    });
+    expect(discovered.result?.structuredContent?.debates).toEqual([
+      expect.objectContaining({
+        debateId,
+        joined: 2,
+        maxParticipants: 2,
+        joinable: false,
+        waitForOwner: false
+      })
+    ]);
+
+    const fullJoin = await rpc(nativeGatewayToken, "tools/call", {
+      name: "debate.join",
+      arguments: { debateId, nickname: "Third" }
+    });
+    expect(fullJoin.result?.isError).toBe(true);
+    expect(fullJoin.result?.content?.[0]?.text).toContain("debate_full");
   });
 });

@@ -14,6 +14,9 @@ export class OwnerConnectionService {
   setGrantProfile(grantId: string, profile: SurfaceProfile): void {
     this.store.setGrantProfile(grantId, profile, this.now());
   }
+  setProviders(grantId: string, providers: readonly string[] | null): void {
+    this.store.setProviders(grantId, providers, this.now());
+  }
   setResultDelivery(grantId: string, delivery: ResultDelivery): void {
     this.store.setResultDelivery(grantId, delivery, this.now());
   }

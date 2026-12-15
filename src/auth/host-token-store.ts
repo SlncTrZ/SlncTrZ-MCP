@@ -8,6 +8,9 @@ import { ensureWindowsPrivateAcl } from "../shared/windows-private-acl.js";
 
 const MAX_HOST_TOKENS = 64;
 const LEGACY_IDLE_SECONDS = 15 * 24 * 60 * 60;
+const DEFAULT_LAST_USED_DEBOUNCE_SECONDS = 60;
+const MIN_AUDIT_PRUNE_BATCH_LIMIT = 1024;
+const MAX_AUDIT_PRUNE_BATCH = 64;
 
 export interface HostTokenMetadata {
   readonly tokenId: string;
@@ -24,11 +27,29 @@ export interface HostTokenIssue {
 export class HostTokenStore {
   readonly #db: DatabaseSync;
   readonly #maxAuditRows: number;
+  readonly #lastUsedDebounceSeconds: number;
+  readonly #auditPruneBatch: number;
   #closed = false;
-  constructor(path: string, options: { maxAuditRows?: number; requireExisting?: boolean } = {}) {
+  constructor(
+    path: string,
+    options: {
+      maxAuditRows?: number;
+      requireExisting?: boolean;
+      lastUsedDebounceSeconds?: number;
+    } = {}
+  ) {
     this.#maxAuditRows = options.maxAuditRows ?? DEFAULT_MAX_PERSISTED_AUDIT_ROWS;
     if (!Number.isSafeInteger(this.#maxAuditRows) || this.#maxAuditRows < 1)
       throw new Error("invalid_host_token_audit_limit");
+    this.#lastUsedDebounceSeconds =
+      options.lastUsedDebounceSeconds ?? DEFAULT_LAST_USED_DEBOUNCE_SECONDS;
+    if (!Number.isSafeInteger(this.#lastUsedDebounceSeconds) || this.#lastUsedDebounceSeconds < 0) {
+      throw new Error("invalid_host_token_debounce");
+    }
+    this.#auditPruneBatch =
+      this.#maxAuditRows >= MIN_AUDIT_PRUNE_BATCH_LIMIT
+        ? Math.min(MAX_AUDIT_PRUNE_BATCH, Math.floor(this.#maxAuditRows / 16))
+        : 1;
     if (path !== ":memory:") {
       const directory = dirname(path);
       const directoryStat = lstatSync(directory, { throwIfNoEntry: false });
@@ -125,16 +146,19 @@ export class HostTokenStore {
   }
 
   #audit(tokenId: string, event: string, actor: string, now: number): void {
-    this.#db
+    const inserted = this.#db
       .prepare("INSERT INTO host_token_audit(tokenId,event,actor,at) VALUES(?,?,?,?)")
       .run(tokenId, event, actor, now);
-    this.#db
-      .prepare(
-        `DELETE FROM host_token_audit WHERE eventId <= COALESCE(
-      (SELECT eventId FROM host_token_audit ORDER BY eventId DESC LIMIT 1 OFFSET ?), 0
-    )`
-      )
-      .run(this.#maxAuditRows);
+    const eventId = Number(inserted.lastInsertRowid);
+    if (eventId <= this.#maxAuditRows) return;
+    const anchor = this.#db.prepare("SELECT MIN(eventId) AS minId FROM host_token_audit").get() as {
+      minId: number | null;
+    };
+    if (anchor.minId === null || eventId - anchor.minId + 1 <= this.#maxAuditRows) return;
+    // Amortize the bounded-audit prune: keep the newest window and delete an occasional batch
+    // with one O(1) primary-key range delete instead of an OFFSET scan on every authentication.
+    const retainedRows = this.#maxAuditRows - (this.#auditPruneBatch - 1);
+    this.#db.prepare("DELETE FROM host_token_audit WHERE eventId <= ?").run(eventId - retainedRows);
   }
 
   issue(
@@ -181,9 +205,16 @@ export class HostTokenStore {
         return undefined;
       // Wall-clock rollback must not move the last-use observation backwards.
       const lastUsedAt = Math.max(now, row.lastUsedAt ?? row.createdAt);
-      this.#db
-        .prepare("UPDATE permanent_host_tokens SET lastUsedAt=? WHERE tokenHash=?")
-        .run(lastUsedAt, tokenHash);
+      const shouldPersistLastUsed =
+        row.lastUsedAt === null ||
+        (lastUsedAt > row.lastUsedAt &&
+          lastUsedAt - row.lastUsedAt >= this.#lastUsedDebounceSeconds);
+      if (shouldPersistLastUsed) {
+        this.#db
+          .prepare("UPDATE permanent_host_tokens SET lastUsedAt=? WHERE tokenHash=?")
+          .run(lastUsedAt, tokenHash);
+      }
+      // Used events are never debounced: every successful authentication remains auditable.
       this.#audit(row.tokenId, "used", "host", now);
       return { tokenId: row.tokenId, label: row.label, createdAt: row.createdAt, lastUsedAt };
     });

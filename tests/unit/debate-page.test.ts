@@ -287,6 +287,62 @@ describe("Debate owner page foundation", () => {
     expect(html).toContain("method:'POST'");
   });
 
+  it("offers Owner-started lobby mode while keeping legacy auto-start behavior and copy", () => {
+    const html = debatePageHtml();
+
+    expect(html).toContain('id="new-wait-for-owner" type="checkbox"');
+    expect(html).toContain("Wait for Owner to start");
+    expect(html).toContain('id="start-action"');
+    expect(html).toContain("waitForOwner:q('new-wait-for-owner').checked===true");
+    expect(html).toContain("mutateCurrent('/start')");
+    expect(html).toContain("for the second participant.");
+    expect(html).toContain("lobby full; waiting for the Owner to start.");
+  });
+
+  it("enables the Owner Start control only for a waiting lobby with at least two seated agents", () => {
+    const client = pageClient(debatePageHtml());
+    const lobby = {
+      debateId: "debate-lobby",
+      topic: "Lobby",
+      status: "waiting",
+      sequence: 0,
+      maxTurns: 4,
+      maxParticipants: 3,
+      completedTurns: 0,
+      waitForOwner: true,
+      currentParticipantId: null,
+      pickupDeadlineAt: null,
+      responseDeadlineAt: null,
+      pauseReason: null,
+      participants: [
+        { participantId: "p-1", nickname: "One", role: "joiner" },
+        { participantId: "p-2", nickname: "Two", role: "joiner" }
+      ],
+      messages: []
+    };
+
+    client.renderSnapshot(lobby, true);
+    expect(client.element("start-action").disabled).toBe(false);
+    expect(
+      client
+        .element("turn-note")
+        .children.map((node) => node.textContent)
+        .join("")
+    ).toContain("Owner to start");
+
+    client.renderSnapshot({ ...lobby, participants: lobby.participants.slice(0, 1) }, true);
+    expect(client.element("start-action").disabled).toBe(true);
+
+    client.renderSnapshot({ ...lobby, waitForOwner: false }, true);
+    expect(client.element("start-action").disabled).toBe(true);
+    expect(
+      client
+        .element("turn-note")
+        .children.map((node) => node.textContent)
+        .join("")
+    ).toContain("for the second participant.");
+  });
+
   it("keeps browser refresh bounded and reconnects from the last observed sequence", () => {
     const html = debatePageHtml();
     const debateScript = html.split("<script>\n")[1]?.split("\n</script>")[0] ?? "";

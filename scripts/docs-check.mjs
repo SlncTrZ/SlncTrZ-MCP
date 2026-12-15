@@ -195,6 +195,17 @@ requireText(release, "no repository-level or organization-level duplicate", "REL
 requireText(release, "disposable Ed25519 verification key", "RELEASE");
 requireText(userGuide, "Ed25519 trust root", "USER_GUIDE");
 requireText(readme, `docs/releases/v${pkg.version}.md`, "README release link");
+requireText(readme, `What's new in v${pkg.version}\n`, "README release heading");
+for (const file of ["README.md", "PLAN.md", "docs/README.md", "docs/PROJECT_STATUS.md"]) {
+  const text = await readFile(join(root, file), "utf8");
+  requireText(text, `releases/v${pkg.version}.md`, file);
+  for (const [, label, target] of text.matchAll(
+    /\[(v\d+\.\d+\.\d+(?:-rc\.\d+)?)\b[^\]]*\]\((?:docs\/)?releases\/(v[^/]+?)\.md\)/gu
+  )) {
+    if (label !== target)
+      throw new Error(`docs_contract_failed: ${file} ${label} links to ${target}`);
+  }
+}
 requireText(
   userGuide,
   "Release status is determined by the published GitHub release",

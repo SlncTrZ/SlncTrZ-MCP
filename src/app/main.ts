@@ -40,6 +40,7 @@ import {
   createJournalToolAuditSink
 } from "../observability/tool-audit.js";
 import { createDebateService } from "../debate/index.js";
+import { SacLifecycleManager } from "../sac/lifecycle.js";
 import { SacStore } from "../sac/store.js";
 import { createExtensionRuntimeCatalog } from "../extension/runtime.js";
 import { compilePolicyDocument, loadPolicyDocument } from "../policy/policy-config.js";
@@ -207,6 +208,7 @@ export async function bootstrap(
   try {
     const sacStore = new SacStore(statePaths.sacDatabaseFile);
     chat = sacStore;
+    const sacLifecycle = new SacLifecycleManager(sacStore);
     const debates = createDebateService(statePaths.debateDatabaseFile, {
       pickupTimeoutMs: config.debatePickupTimeoutMs,
       responseTimeoutMs: config.debateResponseTimeoutMs
@@ -329,6 +331,7 @@ export async function bootstrap(
           hostTokens,
           reloadClients: () => oauthService.reloadClientsByOwner(),
           debates,
+          sac: sacLifecycle,
           secureCookies: config.publicMcpUrl.protocol === "https:",
           ...(usageStore === undefined ? {} : { usage: usageStore }),
           productInfo: {

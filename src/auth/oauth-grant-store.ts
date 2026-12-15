@@ -29,6 +29,11 @@ export function validateConnectionLabel(value: unknown): string {
   if (!labelSchema.safeParse(label).success) throw new Error("invalid_connection_label");
   return label;
 }
+import { EXTENSION_ID_PATTERN } from "../extension/manifest.js";
+const providerSelection = z
+  .array(z.string().regex(EXTENSION_ID_PATTERN))
+  .max(128)
+  .refine((ids) => new Set(ids).size === ids.length);
 const grantSchema = z.object({
   grantId: idSchema,
   clientId: idSchema,
@@ -75,6 +80,7 @@ export interface NewGrant {
   readonly label?: string;
 }
 export interface RefreshRotationReceipt {
+  readonly accessExpiresAt: number;
   readonly grant: VerifiedGrantToken;
   /** Public per-rotation salt, unusable without the presented parent credential. */
   readonly nonce: string;
@@ -108,6 +114,7 @@ export interface OAuthGrantStore {
   listConnections(now: number): readonly GrantRecord[];
   setConnectionLabel(grantId: string, label: string, now: number): void;
   setResultDelivery(grantId: string, delivery: ResultDelivery, now: number): void;
+  setProviders(grantId: string, providers: readonly string[] | null, now: number): void;
   getClientDefault(clientId: string): SurfaceProfile | undefined;
   setClientDefault(clientId: string, profile: SurfaceProfile): void;
   setGrantProfile(grantId: string, profile: SurfaceProfile, now: number): void;
@@ -135,7 +142,15 @@ function grantFromRow(row: Record<string, unknown>): GrantRecord {
     });
     if (parsed.profileCeiling === "gateway-only" && parsed.surfaceProfile !== "gateway-only")
       throw new Error("invalid_profile_ceiling");
-    return { ...parsed, connectionId: parsed.grantId };
+    const providers =
+      row.providers == null
+        ? undefined
+        : providerSelection.parse(JSON.parse(String(row.providers)));
+    return {
+      ...parsed,
+      connectionId: parsed.grantId,
+      ...(providers === undefined ? {} : { providers })
+    };
   } catch {
     throw new Error("oauth_grant_store_invalid_record");
   }
@@ -287,7 +302,11 @@ export function createSqliteOAuthGrantStore(
     });
     // Additive presentation state preserves OAuth-v3 authority and downgrade compatibility.
     transaction(() => {
-      db.exec(`CREATE TABLE IF NOT EXISTS grant_result_delivery (
+      db.exec(`CREATE TABLE IF NOT EXISTS grant_providers (
+        grantId TEXT PRIMARY KEY REFERENCES grants(grantId) ON DELETE CASCADE,
+        providers TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS grant_result_delivery (
         grantId TEXT PRIMARY KEY REFERENCES grants(grantId) ON DELETE CASCADE,
         resultDelivery TEXT NOT NULL CHECK(resultDelivery IN ('structured','full-content'))
       ) STRICT;`);
@@ -353,8 +372,9 @@ export function createSqliteOAuthGrantStore(
     const row = db
       .prepare(
         `
-      SELECT g.*, t.expiresAt, COALESCE(d.resultDelivery,'structured') AS resultDelivery
+      SELECT g.*, p.providers, t.expiresAt, COALESCE(d.resultDelivery,'structured') AS resultDelivery
       FROM tokens t JOIN grants g ON g.grantId=t.grantId
+      LEFT JOIN grant_providers p ON p.grantId=g.grantId
       LEFT JOIN grant_result_delivery d ON d.grantId=g.grantId
       WHERE t.tokenHash=? AND t.kind=?
         AND (t.expiresAt>? OR (t.expiresAt IS NULL AND t.kind='refresh'))
@@ -503,17 +523,24 @@ export function createSqliteOAuthGrantStore(
           if (age < 0 || history.nonce === null) return undefined;
           const tokens = createTokens(grant, history.nonce, history.issuedAt);
           // A stale retry must not resurrect a successor already rotated or expired.
+          if (tokens.length !== 2 || tokens[0]?.kind !== "access" || tokens[1]?.kind !== "refresh")
+            return undefined;
+          const access = find(tokens[0].tokenHash, "access", now);
           if (
-            tokens.length !== 2 ||
-            tokens[0]?.kind !== "access" ||
-            tokens[1]?.kind !== "refresh" ||
-            tokens.some(
-              (token) => find(token.tokenHash, token.kind, now)?.grantId !== grant.grantId
-            )
+            !access ||
+            access.expiresAt === null ||
+            access.grantId !== grant.grantId ||
+            find(tokens[1].tokenHash, "refresh", now)?.grantId !== grant.grantId
           )
             return undefined;
           db.prepare("UPDATE grants SET lastSeenAt=? WHERE grantId=?").run(now, grant.grantId);
-          return { grant, nonce: history.nonce, issuedAt: history.issuedAt, replayed: true };
+          return {
+            grant,
+            nonce: history.nonce,
+            issuedAt: history.issuedAt,
+            replayed: true,
+            accessExpiresAt: access.expiresAt
+          };
         }
         if (Number(db.prepare("SELECT count(*) AS n FROM refresh_history").get()?.n) >= maxHistory)
           throw new Error("oauth_grant_store_history_capacity");
@@ -525,7 +552,9 @@ export function createSqliteOAuthGrantStore(
         db.prepare("DELETE FROM tokens WHERE tokenHash=?").run(refreshHash);
         insertTokens(grant.grantId, tokens, now);
         db.prepare("UPDATE grants SET lastSeenAt=? WHERE grantId=?").run(now, grant.grantId);
-        return { grant, nonce, issuedAt: now, replayed: false };
+        const accessExpiresAt = tokens.find((token) => token.kind === "access")?.expiresAt;
+        if (accessExpiresAt == null) throw new Error("oauth_grant_store_invalid_record");
+        return { grant, nonce, issuedAt: now, replayed: false, accessExpiresAt };
       });
     },
     findToken(hash, kind, now) {
@@ -571,8 +600,9 @@ export function createSqliteOAuthGrantStore(
         prune(now);
         return db
           .prepare(
-            `SELECT g.*, COALESCE(d.resultDelivery,'structured') AS resultDelivery
+            `SELECT g.*, p.providers, COALESCE(d.resultDelivery,'structured') AS resultDelivery
             FROM grants g LEFT JOIN grant_result_delivery d ON d.grantId=g.grantId
+            LEFT JOIN grant_providers p ON p.grantId=g.grantId
             ORDER BY g.createdAt, g.grantId`
           )
           .all()
@@ -609,6 +639,21 @@ export function createSqliteOAuthGrantStore(
         ) {
           throw new Error("oauth_grant_not_found");
         }
+      });
+    },
+    setProviders(grantId, providers, now) {
+      if (providers !== null && !providerSelection.safeParse(providers).success)
+        throw new Error("invalid_provider_selection");
+      transaction(() => {
+        prune(now);
+        if (!db.prepare("SELECT 1 FROM grants WHERE grantId=?").get(grantId))
+          throw new Error("oauth_grant_not_found");
+        if (providers === null)
+          db.prepare("DELETE FROM grant_providers WHERE grantId=?").run(grantId);
+        else
+          db.prepare(
+            `INSERT INTO grant_providers VALUES(?,?) ON CONFLICT(grantId) DO UPDATE SET providers=excluded.providers`
+          ).run(grantId, JSON.stringify(providers));
       });
     },
     setResultDelivery(grantId, delivery, now) {

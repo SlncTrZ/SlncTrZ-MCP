@@ -42,7 +42,7 @@ function fixture(
   directories.push(directory);
   const path = join(directory, "oauth-grants.sqlite3");
   let now = 1000;
-  const open = () => {
+  const open = (accessTokenTtlSeconds = 900) => {
     const store = createSqliteOAuthGrantStore(path, options);
     stores.push(store);
     const service = new OAuthService({
@@ -51,6 +51,7 @@ function fixture(
       ownerSecretHash: HASH,
       now: () => now,
       grantStore: store,
+      accessTokenTtlSeconds,
       ...(options.refreshRotationGraceSeconds === undefined
         ? {}
         : { refreshRotationGraceSeconds: options.refreshRotationGraceSeconds }),
@@ -107,6 +108,39 @@ afterEach(() => {
 });
 
 describe("durable OAuth grants and profiles", () => {
+  it.each([300, 3600])("retries use persisted expiry after restart with TTL %i", (ttl) => {
+    const f = fixture();
+    const client = register(f.service);
+    const original = issue(f.service, client);
+    const rotated = refresh(f.service, client, original.refresh_token);
+    f.store.close();
+    f.advance(10);
+    const reopened = f.open(ttl);
+    const replay = refresh(reopened.service, client, original.refresh_token);
+    expect(replay).toEqual({ ...rotated, expires_in: 890 });
+    expect(refresh(reopened.service, client, replay.refresh_token).expires_in).toBe(ttl);
+  });
+
+  it("isolates provider choices per grant across restart, including explicit none", async () => {
+    const f = fixture();
+    const client = register(f.service);
+    const first = issue(f.service, client);
+    const other = issue(f.service, client);
+    const connection = await f.service.authenticateConnection(first.access_token);
+    f.owner.setProviders(connection.grantId, ["cyberbrain"]);
+    f.store.close();
+    const reopened = f.open();
+    const current = () => reopened.service.authenticateConnection(first.access_token);
+    expect((await current()).providers).toEqual(["cyberbrain"]);
+    expect(
+      (await reopened.service.authenticateConnection(other.access_token)).providers
+    ).toBeUndefined();
+    expect(() => reopened.owner.setProviders(connection.grantId, ["*"])).toThrow();
+    reopened.owner.setProviders(connection.grantId, []);
+    expect((await current()).providers).toEqual([]);
+    reopened.owner.setProviders(connection.grantId, null);
+    expect((await current()).providers).toBeUndefined();
+  });
   it("repairs an unreleased v4 database without resurrecting retired tokens", async () => {
     const f = fixture();
     const client = register(f.service);

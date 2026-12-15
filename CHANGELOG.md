@@ -2,6 +2,20 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
+## 0.5.0-rc.1
+
+Date: 2026-12-15
+
+### Added
+
+- Per-grant provider selection, adaptive discovery, provider availability diagnostics and Owner-managed debate lobbies.
+- Agent lifecycle management and launcher compatibility checks.
+
+### Fixed
+
+- Refresh retries after a TTL change now report the original remaining lifetime. CLI configuration changes retain custom harness paths. Host Token activity tracking reduces redundant database work.
+- Includes the changes below from the unpublished 0.4.13 and 0.4.14 source checkpoints.
+
 ## 0.4.14
 
 Date: 2026-12-04

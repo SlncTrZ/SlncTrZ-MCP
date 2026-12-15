@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   assertRuntimeEnvironmentCompatibleWithRelease,
+  listRuntimeEnvironmentIncompatibilities,
   parseClientEnvironmentText,
-  parseRuntimeEnvironmentText
+  parseRuntimeEnvironmentText,
+  RUNTIME_ENV_KEY_ORDER,
+  RUNTIME_ENV_KEYS,
+  serializeRuntimeEnvironment
 } from "../../src/standalone/runtime-env-file.js";
 
 describe("runtime environment file", () => {
@@ -83,6 +87,65 @@ describe("runtime environment file", () => {
   it("rejects non-client keys from the client allowlist", () => {
     expect(() => parseClientEnvironmentText("SLNCTRZ_HOST=127.0.0.1\n")).toThrow(
       "client_config_unknown_key"
+    );
+  });
+
+  it("serializes canonical keys in order and preserves the custom harness root", () => {
+    expect(new Set(RUNTIME_ENV_KEY_ORDER)).toEqual(RUNTIME_ENV_KEYS);
+    const environment = parseRuntimeEnvironmentText(
+      [
+        "SLNCTRZ_HOST=127.0.0.1",
+        "SLNCTRZ_PORT=3100",
+        "SLNCTRZ_HARNESS_ROOT=/srv/custom-harness",
+        "SLNCTRZ_MAX_DYNAMIC_CLIENTS=2048",
+        "SLNCTRZ_POLICY_FILE=/srv/custom-policy.json",
+        ""
+      ].join("\n")
+    );
+    const serialized = serializeRuntimeEnvironment(environment);
+    expect(serialized).toBe(
+      [
+        "SLNCTRZ_HOST=127.0.0.1",
+        "SLNCTRZ_PORT=3100",
+        "SLNCTRZ_MAX_DYNAMIC_CLIENTS=2048",
+        "SLNCTRZ_HARNESS_ROOT=/srv/custom-harness",
+        "SLNCTRZ_POLICY_FILE=/srv/custom-policy.json",
+        ""
+      ].join("\n")
+    );
+    expect(parseRuntimeEnvironmentText(serialized)).toEqual(environment);
+  });
+
+  it("lists every configured key that blocks a target release", () => {
+    const environment = {
+      SLNCTRZ_HARNESS_ROOT: "/srv/custom-harness",
+      SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS: "3600"
+    };
+    expect(listRuntimeEnvironmentIncompatibilities(environment, "0.4.12")).toEqual([
+      {
+        key: "SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS",
+        minimumVersion: "0.4.13",
+        targetVersion: "0.4.12"
+      }
+    ]);
+    expect(listRuntimeEnvironmentIncompatibilities(environment, "0.2.10")).toEqual([
+      {
+        key: "SLNCTRZ_HARNESS_ROOT",
+        minimumVersion: "0.3.0",
+        targetVersion: "0.2.10"
+      },
+      {
+        key: "SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS",
+        minimumVersion: "0.4.13",
+        targetVersion: "0.2.10"
+      }
+    ]);
+    expect(listRuntimeEnvironmentIncompatibilities(environment, "0.5.0")).toEqual([]);
+  });
+
+  it("rejects line breaks when serializing canonical keys", () => {
+    expect(() => serializeRuntimeEnvironment({ SLNCTRZ_PORT: "3100\nSLNCTRZ_HOST=x" })).toThrow(
+      "SLNCTRZ_PORT contains a line break"
     );
   });
 });

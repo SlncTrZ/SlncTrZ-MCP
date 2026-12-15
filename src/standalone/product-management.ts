@@ -68,8 +68,10 @@ import {
 import { currentReleaseTarget } from "./release-manifest.js";
 import {
   assertRuntimeEnvironmentCompatibleWithRelease,
+  listRuntimeEnvironmentIncompatibilities,
   readClientEnvironmentFile,
-  readRuntimeEnvironmentFile
+  readRuntimeEnvironmentFile,
+  serializeRuntimeEnvironment
 } from "./runtime-env-file.js";
 
 export type DiagnosticLevel = "PASS" | "WARN" | "FAIL" | "INFO";
@@ -183,31 +185,7 @@ function appendCsvValue(raw: string | undefined, value: string): string | undefi
 }
 
 function gatewayEnvironmentText(environment: NodeJS.ProcessEnv): string {
-  const order = [
-    "SLNCTRZ_HOST",
-    "SLNCTRZ_PORT",
-    "SLNCTRZ_PUBLIC_URL",
-    "SLNCTRZ_OWNER_WEB_ENABLED",
-    "SLNCTRZ_MAX_DYNAMIC_CLIENTS",
-    "SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS",
-    "SLNCTRZ_CONTROL_HOST",
-    "SLNCTRZ_CONTROL_PORT",
-    "SLNCTRZ_TELEMETRY_ENABLED",
-    "SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS",
-    "SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS",
-    "SLNCTRZ_ALLOWED_HOSTS",
-    "SLNCTRZ_ALLOWED_ORIGINS",
-    "SLNCTRZ_STATE_ROOT",
-    "SLNCTRZ_POLICY_FILE"
-  ];
-  return `${order
-    .filter((key) => environment[key] !== undefined)
-    .map((key) => {
-      const value = environment[key] ?? "";
-      if (/[\r\n]/u.test(value)) throw new Error(`${key} contains a line break`);
-      return `${key}=${value}`;
-    })
-    .join("\n")}\n`;
+  return serializeRuntimeEnvironment(environment);
 }
 
 async function atomicText(path: string, content: string, mode: number): Promise<void> {
@@ -479,8 +457,12 @@ export async function runDoctor(
     ];
   }
 
+  let installedActivation: ActivationRecord | undefined;
+  let installedExecutable: string | undefined;
   try {
     const integrity = await verifyCurrentStandaloneIntegrity(context.installation.installRoot);
+    installedActivation = integrity.activation;
+    installedExecutable = integrity.executable;
     items.push(
       diagnostic(
         "PASS",
@@ -735,10 +717,12 @@ export async function runDoctor(
     items.push(diagnostic("INFO", "disk_space_unknown", "Disk free-space check is unavailable."));
   }
 
+  let gatewayEnvironment: NodeJS.ProcessEnv | undefined;
   try {
     const environment = await readRuntimeEnvironmentFile(
       join(context.installation.configRoot, "gateway.env")
     );
+    gatewayEnvironment = environment;
     const runtime = readRuntimeConfig(environment);
     items.push(
       diagnostic(
@@ -756,6 +740,195 @@ export async function runDoctor(
         "Use slnctrz-mcp config show and a validated config set command."
       )
     );
+  }
+
+  const platformLayout = userPlatformLayout();
+  const launcherPath = join(context.installation.installRoot, platformLayout.launcherFileName);
+  try {
+    let launcherInfo;
+    try {
+      launcherInfo = await lstat(launcherPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    if (launcherInfo === undefined) {
+      items.push(
+        diagnostic(
+          "FAIL",
+          "launcher_missing",
+          `Managed launcher is missing: ${launcherPath}`,
+          "Run slnctrz-mcp repair to restore the managed launcher, then restart the gateway and rerun doctor."
+        )
+      );
+    } else if (!launcherInfo.isFile() || launcherInfo.isSymbolicLink()) {
+      items.push(
+        diagnostic(
+          "FAIL",
+          "launcher_unsafe",
+          `Managed launcher is not a regular file: ${launcherPath}`,
+          "Run slnctrz-mcp repair to restore the managed launcher, then restart the gateway and rerun doctor."
+        )
+      );
+    } else if (platformLayout.launcherKind === "posix-script") {
+      let launcherHealthy = true;
+      const launcherText = await readFile(launcherPath, "utf8");
+      const expectedLauncher = await productAsset("config/systemd/slnctrz-mcp-launcher.sh");
+      if (launcherText !== expectedLauncher) {
+        launcherHealthy = false;
+        items.push(
+          diagnostic(
+            "FAIL",
+            "launcher_managed_mismatch",
+            `Managed launcher ${launcherPath} differs from the launcher shipped with the active release; it may reject current runtime keys.`,
+            "Run slnctrz-mcp repair to refresh the managed launcher, then restart the gateway and rerun doctor."
+          )
+        );
+      }
+      if ((launcherInfo.mode & 0o777) !== 0o755) {
+        launcherHealthy = false;
+        items.push(
+          diagnostic(
+            "FAIL",
+            "launcher_mode_mismatch",
+            `Managed launcher mode is ${(launcherInfo.mode & 0o777).toString(8).padStart(3, "0")}; expected 755.`,
+            "Run slnctrz-mcp repair to restore the managed launcher mode, then rerun doctor."
+          )
+        );
+      }
+      if (gatewayEnvironment !== undefined) {
+        const supportedKeys = new Set(
+          [...launcherText.matchAll(/^\s*(SLNCTRZ_[A-Z0-9_]+)=\*\)/gmu)].map((match) => match[1])
+        );
+        const unsupportedKeys = Object.keys(gatewayEnvironment).filter(
+          (key) => gatewayEnvironment?.[key] !== undefined && !supportedKeys.has(key)
+        );
+        if (unsupportedKeys.length > 0) {
+          launcherHealthy = false;
+          items.push(
+            diagnostic(
+              "FAIL",
+              "launcher_config_key_mismatch",
+              `Managed launcher does not accept configured runtime key(s): ${unsupportedKeys.join(", ")}.`,
+              `Run slnctrz-mcp repair to refresh the managed launcher, or remove those keys from ${join(context.installation.configRoot, "gateway.env")}, then restart the gateway.`
+            )
+          );
+        }
+      }
+      if (launcherHealthy) {
+        items.push(
+          diagnostic(
+            "PASS",
+            "launcher_managed_ok",
+            "Managed launcher matches the active release and accepts the configured runtime keys."
+          )
+        );
+      }
+    } else {
+      let launcherHealthy = true;
+      let activeExecutable = installedExecutable;
+      if (activeExecutable === undefined) {
+        activeExecutable = await resolveCurrentStandaloneExecutable(
+          context.installation.installRoot
+        ).catch(() => undefined);
+      }
+      if (activeExecutable !== undefined) {
+        const [launcherBytes, activeBytes] = await Promise.all([
+          readFile(launcherPath),
+          readFile(activeExecutable)
+        ]);
+        if (!launcherBytes.equals(activeBytes)) {
+          launcherHealthy = false;
+          items.push(
+            diagnostic(
+              "FAIL",
+              "launcher_managed_mismatch",
+              "Managed launcher differs from the active installed executable.",
+              "Run slnctrz-mcp repair to refresh the managed launcher, then restart the gateway and rerun doctor."
+            )
+          );
+        }
+      }
+      if (launcherHealthy) {
+        items.push(
+          diagnostic(
+            "PASS",
+            "launcher_managed_ok",
+            "Managed launcher matches the active installed executable."
+          )
+        );
+      }
+    }
+  } catch (error) {
+    items.push(
+      diagnostic(
+        "FAIL",
+        "launcher_inspection_failed",
+        error instanceof Error ? error.message : "Managed launcher could not be inspected.",
+        "Run slnctrz-mcp repair to restore the managed launcher, then rerun doctor."
+      )
+    );
+  }
+
+  if (installedActivation !== undefined && gatewayEnvironment !== undefined) {
+    const activeVersion = installedActivation.version;
+    const configFile = join(context.installation.configRoot, "gateway.env");
+    const activeIncompatibilities = listRuntimeEnvironmentIncompatibilities(
+      gatewayEnvironment,
+      activeVersion
+    );
+    if (activeIncompatibilities.length > 0) {
+      const keys = activeIncompatibilities.map((issue) => issue.key).join(", ");
+      items.push(
+        diagnostic(
+          "FAIL",
+          "runtime_config_release_incompatible",
+          `Configured runtime key(s) are not supported by active release ${activeVersion}: ${activeIncompatibilities.map((issue) => `${issue.key} (requires ${issue.minimumVersion}+)`).join(", ")}.`,
+          `Remove ${keys} from ${configFile} or update to a release that supports them, then rerun slnctrz-mcp doctor.`
+        )
+      );
+    } else {
+      items.push(
+        diagnostic(
+          "PASS",
+          "runtime_config_release_compatible",
+          `Configured runtime settings are compatible with active release ${activeVersion}.`
+        )
+      );
+    }
+    const previousVersion = installedActivation.previousVersion;
+    if (previousVersion === undefined) {
+      items.push(
+        diagnostic(
+          "INFO",
+          "rollback_target_unavailable",
+          "No previous release is recorded; rollback compatibility was not checked."
+        )
+      );
+    } else {
+      const rollbackIncompatibilities = listRuntimeEnvironmentIncompatibilities(
+        gatewayEnvironment,
+        previousVersion
+      );
+      if (rollbackIncompatibilities.length > 0) {
+        const keys = rollbackIncompatibilities.map((issue) => issue.key).join(", ");
+        items.push(
+          diagnostic(
+            "WARN",
+            "rollback_config_incompatible",
+            `Rollback to ${previousVersion} is blocked by configured runtime key(s): ${rollbackIncompatibilities.map((issue) => `${issue.key} (requires ${issue.minimumVersion}+)`).join(", ")}.`,
+            `Before rolling back to ${previousVersion}, remove ${keys} from ${configFile} or remain on ${activeVersion}; rerun slnctrz-mcp doctor after rollback.`
+          )
+        );
+      } else {
+        items.push(
+          diagnostic(
+            "PASS",
+            "rollback_config_compatible",
+            `Configured runtime settings are compatible with rollback target ${previousVersion}.`
+          )
+        );
+      }
+    }
   }
 
   const fetchImpl = dependencies.fetch ?? fetch;
@@ -1091,11 +1264,22 @@ export async function repairProduct(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    if (!launcherExists) {
-      await copyFile(
-        await resolveCurrentStandaloneExecutable(context.installation.installRoot),
-        launcher
-      );
+    let activeExecutable: string | undefined;
+    try {
+      activeExecutable = await resolveCurrentStandaloneExecutable(context.installation.installRoot);
+    } catch (error) {
+      if (!launcherExists) throw error;
+    }
+    let launcherMatches = false;
+    if (launcherExists && activeExecutable !== undefined) {
+      const [launcherBytes, activeBytes] = await Promise.all([
+        readFile(launcher),
+        readFile(activeExecutable)
+      ]);
+      launcherMatches = launcherBytes.equals(activeBytes);
+    }
+    if (activeExecutable !== undefined && !launcherMatches) {
+      await copyFile(activeExecutable, launcher);
       changes.push("restored_launcher");
     }
   } else {

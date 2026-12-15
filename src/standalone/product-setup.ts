@@ -3,7 +3,7 @@
  */
 
 import { ensureHarnessLayout } from "../context/provisioning.js";
-import { readRuntimeEnvironmentFile } from "./runtime-env-file.js";
+import { readRuntimeEnvironmentFile, serializeRuntimeEnvironment } from "./runtime-env-file.js";
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -275,18 +275,7 @@ export async function ensureClientEnvFile(
 }
 
 function gatewayEnvFile(environment: NodeJS.ProcessEnv): string {
-  const ordered = [
-    "SLNCTRZ_HOST",
-    "SLNCTRZ_PORT",
-    "SLNCTRZ_PUBLIC_URL",
-    "SLNCTRZ_OWNER_WEB_ENABLED",
-    "SLNCTRZ_STATE_ROOT",
-    "SLNCTRZ_HARNESS_ROOT"
-  ];
-  return `${ordered
-    .filter((key) => environment[key] !== undefined)
-    .map((key) => `${key}=${safeEnvValue(environment[key] ?? "", key)}`)
-    .join("\n")}\n`;
+  return serializeRuntimeEnvironment(environment);
 }
 
 export async function prepareProductSetup(

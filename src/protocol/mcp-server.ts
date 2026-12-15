@@ -493,12 +493,20 @@ export function deliverToolResult<T>(result: T, delivery: ResultDelivery): T {
 const GATEWAY_ONLY_GUIDANCE =
   "You are connected with the Gateway-only surface profile. Coding/file/media/context/skills/task tools are hidden. Use core.ping, available debate.* and sac.* tools, connection.restrict for OAuth, and owner-enabled provider tools. Provider calls do not require a gateway harness context.";
 
-/**
- * Harnesses group or truncate very large tool catalogs. Naming the priority provider explicitly
- * keeps CyberBrain discoverable without relying on its position in a 598-tool response.
- */
-const PROVIDER_DISCOVERY_GUIDANCE =
-  "Provider tools are namespaced per provider (for example cyberbrain.*). When a tool list is grouped, paginated or truncated, search the provider namespace before concluding a provider tool is unavailable. CyberBrain (cyberbrain.*) is the canonical knowledge and episodic memory store: search it for prior context and store durable facts there.";
+function providerGuidance(ready: Set<string>, selection?: readonly string[]): string {
+  if (!ready.size) return "";
+  const names = (selection ?? [...ready]).filter((id) => ready.has(id));
+  const namespaces = names
+    .slice(0, 16)
+    .map((id) => `${id}.*`)
+    .join(", ");
+  return (
+    `Provider namespaces${names.length > 16 ? " (partial)" : ""}: ${namespaces}. Search by namespace if the catalog is grouped or truncated.` +
+    (ready.has("cyberbrain")
+      ? " CyberBrain (cyberbrain.*) offers knowledge and episodic memory tools subject to your policy."
+      : "")
+  );
+}
 
 /**
  * One bounded line per client per window recording how many tools the connection was offered.
@@ -510,11 +518,12 @@ const toolSurfaceLogAt = new Map<string, number>();
 function logToolSurface(
   clientId: string | undefined,
   surfaceProfile: SurfaceProfile,
-  count: number
+  count: number,
+  connectionId?: string
 ): void {
   if (clientId === undefined) return;
   const now = Date.now();
-  const key = `${clientId}|${surfaceProfile}`;
+  const key = `${connectionId ?? clientId}|${surfaceProfile}`;
   const previous = toolSurfaceLogAt.get(key);
   if (previous !== undefined && now - previous < TOOL_SURFACE_LOG_WINDOW_MS) return;
   if (toolSurfaceLogAt.size >= 1_024) toolSurfaceLogAt.clear();
@@ -535,16 +544,28 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   const surfaceProfile = options.authenticatedConnection?.surfaceProfile ?? "full";
   const fullSurface = surfaceProfile === "full";
   const agentHarness = options.gatewayInfo?.agentHarness;
+  const selected = options.authenticatedConnection?.providers;
+  const allowed = selected === undefined ? undefined : new Set(selected);
+  const configured = (options.kernelPolicy?.extensions ?? []).filter(
+    (tool) => !tool.canonicalId.startsWith("sac.") && (!allowed || allowed.has(tool.providerId))
+  );
+  const runtime = options.kernelPolicy?.extensionRuntime;
+  const configuredIds = new Set(configured.map((tool) => tool.providerId));
+  const ready = new Set(
+    [...configuredIds].filter((id) => runtime?.isReady(id) && runtime.provider(id) !== undefined)
+  );
+  const offered = configured.filter((tool) => ready.has(tool.providerId));
+  const guidance = providerGuidance(ready, selected);
   const server = new McpServer(SERVER_INFO, {
     instructions: fullSurface
       ? [
           agentHarness === undefined ? "" : buildAgentHarnessInstructions(agentHarness),
           options.harnessRuntime === undefined ? "" : HARNESS_GUIDANCE,
-          PROVIDER_DISCOVERY_GUIDANCE
+          guidance
         ]
           .filter(Boolean)
           .join("\n\n")
-      : `${GATEWAY_ONLY_GUIDANCE}\n\n${PROVIDER_DISCOVERY_GUIDANCE}`
+      : [GATEWAY_ONLY_GUIDANCE, guidance].filter(Boolean).join("\n\n")
   });
   // All tools, including harness and providers, use the same connection-bound formatter.
   const delivery = options.authenticatedConnection?.resultDelivery ?? "structured";
@@ -563,7 +584,8 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       workspaceId: "default"
     });
   const toolAudit = options.toolAudit ?? NOOP_TOOL_AUDIT;
-  const seamEnabled = options.predictionSeam ?? isSeamEnabled();
+  const seamEnabled =
+    (options.predictionSeam ?? isSeamEnabled()) && (!allowed || allowed.has("cyberbrain"));
   const harnessRuntime = options.harnessRuntime;
   const registerBuiltinTool = ((...args: Parameters<typeof server.registerTool>) => {
     const tool = server.registerTool(...args);
@@ -745,7 +767,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       {
         title: "List Debates",
         description:
-          "List Debates by status so an agent can discover an Owner-created topic and join it. Defaults to open (waiting, active, paused_timeout).",
+          "List Debates by status so an agent can discover an Owner-created topic and join it. Defaults to open (waiting, active, paused_timeout). Each item reports seat-aware discovery fields: joined, maxParticipants, joinable, and waitForOwner.",
         annotations: {
           readOnlyHint: true,
           destructiveHint: false,
@@ -764,7 +786,8 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
           try {
             const debates = debateService.list({
               ...(args.status === undefined ? {} : { status: args.status }),
-              ...(args.limit === undefined ? {} : { limit: args.limit })
+              ...(args.limit === undefined ? {} : { limit: args.limit }),
+              connectionId: debateConnection.connectionId
             });
             return {
               content: [{ type: "text" as const, text: JSON.stringify({ debates }) }],
@@ -781,7 +804,8 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
       "debate.join",
       {
         title: "Join Debate",
-        description: "Join a Debate as another connection-bound participant while seats remain.",
+        description:
+          "Join a Debate as another connection-bound participant while seats remain. Fails with debate_full when every seat is taken.",
         annotations: {
           readOnlyHint: false,
           destructiveHint: false,
@@ -1029,21 +1053,11 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
             (options.ownerConsoleUrl ? ` at ${options.ownerConsoleUrl}` : "") +
             " for normal configuration changes."
           : GATEWAY_ONLY_GUIDANCE;
-        const extensionRuntime = kp?.extensionRuntime;
-        const configuredProviders = new Set(kp?.extensions.map((tool) => tool.providerId) ?? [])
-          .size;
-        const readyProviders = new Set(
-          kp?.extensions
-            .filter((tool) => extensionRuntime?.isReady(tool.providerId) ?? false)
-            .map((tool) => tool.providerId) ?? []
-        ).size;
-        const advertisedExtensionTools =
-          kp?.extensions.filter((tool) => extensionRuntime?.isReady(tool.providerId) ?? false)
-            .length ?? 0;
         const extensions = {
-          configuredProviders,
-          readyProviders,
-          advertisedTools: advertisedExtensionTools,
+          configuredProviders: configuredIds.size,
+          readyProviders: ready.size,
+          advertisedTools: offered.length,
+          unavailableProviders: [...configuredIds].filter((id) => !ready.has(id)),
           ...(kp?.toolCatalogFingerprint === undefined
             ? {}
             : { catalogFingerprint: kp.toolCatalogFingerprint })
@@ -2323,10 +2337,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   // authorized tools whose provider was ready in that same runtime generation.
   const extensionRuntime = kernelPolicy.extensionRuntime;
   if (extensionRuntime !== undefined) {
-    for (const tool of kernelPolicy.extensions) {
-      // Reserve SAC even when the authenticated connection cannot use it.
-      if (tool.canonicalId.startsWith("sac.")) continue;
-      if (!extensionRuntime.isReady(tool.providerId)) continue;
+    for (const tool of offered) {
       const provider = extensionRuntime.provider(tool.providerId);
       if (provider === undefined) continue;
 
@@ -2472,7 +2483,12 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     }
   }
 
-  logToolSurface(options.principal?.clientId, surfaceProfile, registeredToolCount);
+  logToolSurface(
+    options.principal?.clientId,
+    surfaceProfile,
+    registeredToolCount,
+    options.authenticatedConnection?.connectionId
+  );
 
   return server;
 }

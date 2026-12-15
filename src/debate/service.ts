@@ -257,12 +257,15 @@ export function createDebateService(
       if (finalizerRole !== "creator" && finalizerRole !== "joiner") {
         invalid("finalizerRole must be creator or joiner");
       }
+      const waitForOwner = input.waitForOwner ?? false;
+      if (typeof waitForOwner !== "boolean") invalid("waitForOwner must be a boolean");
       const debate = store.createAsOwner({
         debateId: boundedText(id(), "generated debateId", MAX_ID_CHARS),
         topic,
         maxTurns,
         maxParticipants,
         finalizerRole,
+        waitForOwner,
         now: iso(now())
       });
       waiters.notify(debate.debateId);
@@ -276,8 +279,12 @@ export function createDebateService(
         invalid("status must be open, waiting, active or all");
       }
       const limit = safeInteger(input.limit ?? 50, "limit", 1, 200);
+      const connectionId =
+        input.connectionId === undefined
+          ? undefined
+          : boundedText(input.connectionId, "connectionId", MAX_CONNECTION_ID_CHARS);
       const nowMs = now();
-      return store.listByStatus(nowMs, iso(nowMs), statusesForFilter(filter), limit);
+      return store.listByStatus(nowMs, iso(nowMs), statusesForFilter(filter), limit, connectionId);
     },
 
     join(input: Readonly<DebateJoinInput>): DebateJoinResult {
@@ -448,6 +455,20 @@ export function createDebateService(
       const safeDebateId = boundedText(debateId, "debateId", MAX_ID_CHARS);
       const nowMs = now();
       const debate = store.ownerResume(
+        safeDebateId,
+        nowMs,
+        iso(nowMs),
+        iso(nowMs + pickupTimeoutMs)
+      );
+      waiters.notify(safeDebateId);
+      return debate;
+    },
+
+    startAsOwner(debateId: string): DebateSnapshot {
+      ensureOpen();
+      const safeDebateId = boundedText(debateId, "debateId", MAX_ID_CHARS);
+      const nowMs = now();
+      const debate = store.ownerStart(
         safeDebateId,
         nowMs,
         iso(nowMs),

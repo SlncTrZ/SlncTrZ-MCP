@@ -4,26 +4,27 @@
 
 import { readFile } from "node:fs/promises";
 
-export const RUNTIME_ENV_KEYS = Object.freeze(
-  new Set([
-    "SLNCTRZ_HOST",
-    "SLNCTRZ_PORT",
-    "SLNCTRZ_PUBLIC_URL",
-    "SLNCTRZ_OWNER_WEB_ENABLED",
-    "SLNCTRZ_MAX_DYNAMIC_CLIENTS",
-    "SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS",
-    "SLNCTRZ_CONTROL_HOST",
-    "SLNCTRZ_CONTROL_PORT",
-    "SLNCTRZ_TELEMETRY_ENABLED",
-    "SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS",
-    "SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS",
-    "SLNCTRZ_ALLOWED_HOSTS",
-    "SLNCTRZ_ALLOWED_ORIGINS",
-    "SLNCTRZ_STATE_ROOT",
-    "SLNCTRZ_HARNESS_ROOT",
-    "SLNCTRZ_POLICY_FILE"
-  ])
-);
+/** Canonical managed runtime-key order; parser, writer and launcher share this contract. */
+export const RUNTIME_ENV_KEY_ORDER = Object.freeze([
+  "SLNCTRZ_HOST",
+  "SLNCTRZ_PORT",
+  "SLNCTRZ_PUBLIC_URL",
+  "SLNCTRZ_OWNER_WEB_ENABLED",
+  "SLNCTRZ_MAX_DYNAMIC_CLIENTS",
+  "SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS",
+  "SLNCTRZ_CONTROL_HOST",
+  "SLNCTRZ_CONTROL_PORT",
+  "SLNCTRZ_TELEMETRY_ENABLED",
+  "SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS",
+  "SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS",
+  "SLNCTRZ_ALLOWED_HOSTS",
+  "SLNCTRZ_ALLOWED_ORIGINS",
+  "SLNCTRZ_STATE_ROOT",
+  "SLNCTRZ_HARNESS_ROOT",
+  "SLNCTRZ_POLICY_FILE"
+]);
+
+export const RUNTIME_ENV_KEYS = Object.freeze(new Set<string>(RUNTIME_ENV_KEY_ORDER));
 
 export const CLIENT_ENV_KEYS = Object.freeze(
   new Set([
@@ -68,17 +69,48 @@ function versionAtLeast(version: string, minimum: string): boolean {
   return true;
 }
 
+export interface RuntimeEnvironmentIncompatibility {
+  readonly key: string;
+  readonly minimumVersion: string;
+  readonly targetVersion: string;
+}
+
+/** List configured keys that the target release would reject or silently ignore. */
+export function listRuntimeEnvironmentIncompatibilities(
+  environment: NodeJS.ProcessEnv,
+  targetVersion: string
+): readonly RuntimeEnvironmentIncompatibility[] {
+  const incompatibilities: RuntimeEnvironmentIncompatibility[] = [];
+  for (const [key, minimumVersion] of RUNTIME_ENV_MINIMUM_VERSION) {
+    if (environment[key] !== undefined && !versionAtLeast(targetVersion, minimumVersion)) {
+      incompatibilities.push({ key, minimumVersion, targetVersion });
+    }
+  }
+  return incompatibilities;
+}
+
 export function assertRuntimeEnvironmentCompatibleWithRelease(
   environment: NodeJS.ProcessEnv,
   targetVersion: string
 ): void {
-  for (const [key, minimumVersion] of RUNTIME_ENV_MINIMUM_VERSION) {
-    if (environment[key] !== undefined && !versionAtLeast(targetVersion, minimumVersion)) {
-      throw new Error(
-        `rollback_config_incompatible: ${key} requires ${minimumVersion} or newer; rollback target is ${targetVersion}`
-      );
-    }
+  const first = listRuntimeEnvironmentIncompatibilities(environment, targetVersion)[0];
+  if (first !== undefined) {
+    throw new Error(
+      `rollback_config_incompatible: ${first.key} requires ${first.minimumVersion} or newer; rollback target is ${first.targetVersion}`
+    );
   }
+}
+
+/** Serialize only canonical managed keys so `config set` cannot drop advanced settings. */
+export function serializeRuntimeEnvironment(environment: NodeJS.ProcessEnv): string {
+  const lines: string[] = [];
+  for (const key of RUNTIME_ENV_KEY_ORDER) {
+    const value = environment[key];
+    if (value === undefined) continue;
+    if (/[\r\n]/u.test(value)) throw new Error(`${key} contains a line break`);
+    lines.push(`${key}=${value}`);
+  }
+  return `${lines.join("\n")}\n`;
 }
 
 function parseEnvironmentText(

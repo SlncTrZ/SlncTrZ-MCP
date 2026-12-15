@@ -37,6 +37,13 @@ import {
 import type { UsageReader } from "../observability/usage-query.js";
 import { parseUsageRange } from "../observability/usage-query.js";
 import { sendDebatePage } from "./debate-page.js";
+import {
+  SAC_MAX_ACTIVITY_LIMIT,
+  SAC_MAX_AGENT_LIMIT,
+  type SacLifecycleManager
+} from "../sac/lifecycle.js";
+import { SacError } from "../sac/store.js";
+import { SAC_OWNER_PAGE_PATH, sendSacPage } from "./sac-page.js";
 import { sendUsagePage } from "./usage-page.js";
 import { dashboardChrome, dashboardCss, dashboardEnd, dashboardScript } from "./dashboard-shell.js";
 import { ownerSessionMarkup, ownerSessionScript } from "./dashboard-session.js";
@@ -264,6 +271,12 @@ if(event.key==='Enter'&&!event.isComposing){event.preventDefault();const next=re
 saveConnectionRow(row,status,'/owner/api/connections/label',{grantId,label:next},result=>{label=result.label;title.textContent=label;title.title=label;cancelEdit();queueMicrotask(()=>edit.focus())},()=>{})}
 });
 top.append(title,badge,edit,rename);main.append(top,status);
+const scope=document.createElement('label');scope.className='conn-field';scope.textContent='Provider IDs · comma separated · * all allowed · blank none';
+const ids=document.createElement('input');ids.setAttribute('aria-label','Provider IDs for '+label);let saved=c.providers?.join(', ')??'*';ids.value=saved;
+const apply=btn('Apply providers','',()=>{
+const value=ids.value.trim();const providers=value==='*'?null:value?value.split(',').map(id=>id.trim()):[];
+saveConnectionRow(row,status,'/owner/api/connections/providers',{grantId,providers},result=>{saved=result.providers?.join(', ')??'*';ids.value=saved},()=>{ids.value=saved});
+});scope.append(ids,apply);main.append(scope);
 const controls=document.createElement('div');controls.className='conn-controls';
 const contentField=document.createElement('div');contentField.className='conn-field';
 const contentLabel=document.createElement('label');contentLabel.className='conn-content';
@@ -371,7 +384,7 @@ export function createOwnerWebConsole(options: {
     | "setConnectionLabel"
     | "revokeGrant"
   > &
-    Partial<Pick<OwnerConnectionService, "setResultDelivery">>;
+    Partial<Pick<OwnerConnectionService, "setResultDelivery" | "setProviders">>;
   readonly debates?: Pick<
     DebateService,
     | "createAsOwner"
@@ -379,8 +392,10 @@ export function createOwnerWebConsole(options: {
     | "readForOwner"
     | "stopAsOwner"
     | "resumeAsOwner"
+    | "startAsOwner"
     | "deleteAsOwner"
   >;
+  readonly sac?: Pick<SacLifecycleManager, "overview" | "activity" | "agents" | "retire">;
   readonly secureCookies?: boolean;
   readonly usage?: UsageReader;
   readonly now?: () => number;
@@ -574,12 +589,17 @@ export function createOwnerWebConsole(options: {
         pathname !== "/usage" &&
         pathname !== "/debate" &&
         pathname !== "/agents-chat" &&
+        pathname !== SAC_OWNER_PAGE_PATH &&
         !pathname.startsWith("/owner/api/")
       )
         return false;
       const method = req.method ?? "GET";
       if (method === "GET" && pathname === "/usage") {
         sendUsagePage(res);
+        return true;
+      }
+      if (method === "GET" && pathname === SAC_OWNER_PAGE_PATH) {
+        sendSacPage(res);
         return true;
       }
       if (method === "GET" && (pathname === "/agents-chat" || pathname === "/debate")) {
@@ -719,7 +739,29 @@ export function createOwnerWebConsole(options: {
             });
             return true;
           }
-          options.connections.setGrantProfile(body.grantId, body.surfaceProfile);
+          try {
+            options.connections.setGrantProfile(body.grantId, body.surfaceProfile);
+          } catch (error) {
+            if (error instanceof Error && error.message === "oauth_grant_not_found") {
+              sendJson(res, 404, {
+                error: { code: "unknown_grant", message: "Connection grant no longer exists" }
+              });
+              return true;
+            }
+            if (
+              error instanceof Error &&
+              error.message === "gateway_only_grant_cannot_be_promoted"
+            ) {
+              sendJson(res, 409, {
+                error: {
+                  code: "gateway_only_grant_cannot_be_promoted",
+                  message: "Gateway-only connections cannot be promoted to Full"
+                }
+              });
+              return true;
+            }
+            throw error;
+          }
           sendJson(res, 200, {
             grantId: body.grantId,
             surfaceProfile: body.surfaceProfile
@@ -737,6 +779,51 @@ export function createOwnerWebConsole(options: {
           clientId: body.clientId,
           surfaceProfile: body.surfaceProfile
         });
+        return true;
+      }
+      if (method === "PUT" && pathname === "/owner/api/connections/providers") {
+        if (!requireCsrf(req, res, session)) return true;
+        if (!options.connections?.setProviders) {
+          sendJson(res, 503, {
+            error: { code: "connections_unavailable", message: "Provider selection unavailable" }
+          });
+          return true;
+        }
+        const body = (await readBoundedJson(req, MAX_BODY_BYTES)) as {
+          grantId?: unknown;
+          providers?: unknown;
+        } | null;
+        const { grantId, providers } = body ?? {};
+        if (
+          typeof grantId !== "string" ||
+          !grantId ||
+          grantId.length > 256 ||
+          (providers !== null &&
+            (!Array.isArray(providers) ||
+              providers.length > 128 ||
+              new Set(providers).size !== providers.length ||
+              !providers.every(
+                (id: unknown) => typeof id === "string" && EXTENSION_ID_PATTERN.test(id)
+              )))
+        ) {
+          sendJson(res, 400, {
+            error: {
+              code: "invalid_provider_selection",
+              message: "Expected a grant and unique provider IDs"
+            }
+          });
+          return true;
+        }
+        try {
+          options.connections.setProviders(grantId, providers);
+        } catch (error) {
+          if (!(error instanceof Error && error.message === "oauth_grant_not_found")) throw error;
+          sendJson(res, 404, {
+            error: { code: "unknown_grant", message: "Connection grant no longer exists" }
+          });
+          return true;
+        }
+        sendJson(res, 200, { grantId, providers });
         return true;
       }
       if (method === "PUT" && pathname === "/owner/api/connections/result-delivery") {
@@ -874,6 +961,7 @@ export function createOwnerWebConsole(options: {
           topic?: unknown;
           maxTurns?: unknown;
           maxParticipants?: unknown;
+          waitForOwner?: unknown;
         };
         if (typeof body.topic !== "string" || body.topic.trim().length === 0) {
           sendJson(res, 400, {
@@ -881,8 +969,15 @@ export function createOwnerWebConsole(options: {
           });
           return true;
         }
+        if (body.waitForOwner !== undefined && typeof body.waitForOwner !== "boolean") {
+          sendJson(res, 400, {
+            error: { code: "invalid_wait_for_owner", message: "waitForOwner must be a boolean" }
+          });
+          return true;
+        }
         const maxTurns = typeof body.maxTurns === "number" ? body.maxTurns : 6;
         const maxParticipants = typeof body.maxParticipants === "number" ? body.maxParticipants : 2;
+        const waitForOwner = body.waitForOwner === true;
         try {
           sendJson(
             res,
@@ -891,7 +986,8 @@ export function createOwnerWebConsole(options: {
               topic: body.topic,
               maxTurns,
               maxParticipants,
-              finalizerRole: "joiner"
+              finalizerRole: "joiner",
+              waitForOwner
             })
           );
         } catch (error) {
@@ -958,13 +1054,15 @@ export function createOwnerWebConsole(options: {
           if (
             method === "POST" &&
             parts.length === 2 &&
-            (parts[1] === "stop" || parts[1] === "resume")
+            (parts[1] === "stop" || parts[1] === "resume" || parts[1] === "start")
           ) {
             if (!requireCsrf(req, res, session)) return true;
             const snapshot =
               parts[1] === "stop"
                 ? options.debates.stopAsOwner(debateId)
-                : options.debates.resumeAsOwner(debateId);
+                : parts[1] === "start"
+                  ? options.debates.startAsOwner(debateId)
+                  : options.debates.resumeAsOwner(debateId);
             sendJson(res, 200, snapshot);
             return true;
           }
@@ -981,6 +1079,124 @@ export function createOwnerWebConsole(options: {
             return true;
           }
           throw error;
+        }
+      }
+      if (pathname === "/owner/api/sac" || pathname.startsWith("/owner/api/sac/")) {
+        if (options.sac === undefined) {
+          sendJson(res, 503, {
+            error: { code: "sac_unavailable", message: "SAC lifecycle management is unavailable" }
+          });
+          return true;
+        }
+        const url = new URL(req.url ?? pathname, "http://localhost");
+        const queryLimit = (name: string, max: number): number | undefined | null => {
+          const raw = url.searchParams.get(name);
+          if (raw === null) return undefined;
+          if (!/^\d+$/u.test(raw)) return null;
+          const parsed = Number(raw);
+          return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= max ? parsed : null;
+        };
+        const queryFlag = (name: string): boolean | undefined | null => {
+          const raw = url.searchParams.get(name);
+          if (raw === null) return undefined;
+          if (raw === "true" || raw === "1") return true;
+          if (raw === "false" || raw === "0") return false;
+          return null;
+        };
+        const sendSacError = (error: unknown): boolean => {
+          if (!(error instanceof SacError)) return false;
+          const code = error.message;
+          const status =
+            code === "sac_agent_not_found"
+              ? 404
+              : code === "sac_agent_already_retired"
+                ? 409
+                : code === "sac_invalid_agent_id"
+                  ? 400
+                  : 409;
+          const message =
+            code === "sac_agent_not_found"
+              ? "SAC agent was not found"
+              : code === "sac_agent_already_retired"
+                ? "SAC agent is already retired"
+                : code === "sac_invalid_agent_id"
+                  ? "Agent ID is invalid"
+                  : "SAC lifecycle operation failed";
+          sendJson(res, status, { error: { code, message } });
+          return true;
+        };
+        if (
+          method === "GET" &&
+          (pathname === "/owner/api/sac" || pathname === "/owner/api/sac/overview")
+        ) {
+          const activityLimit = queryLimit("activityLimit", SAC_MAX_ACTIVITY_LIMIT);
+          const agentLimit = queryLimit("agentLimit", SAC_MAX_AGENT_LIMIT);
+          const includeRetired = queryFlag("includeRetired");
+          if (activityLimit === null || agentLimit === null || includeRetired === null) {
+            sendJson(res, 400, {
+              error: { code: "invalid_sac_query", message: "SAC overview query is invalid" }
+            });
+            return true;
+          }
+          sendJson(
+            res,
+            200,
+            options.sac.overview({
+              ...(activityLimit === undefined ? {} : { activityLimit }),
+              ...(agentLimit === undefined ? {} : { agentLimit }),
+              ...(includeRetired === undefined ? {} : { includeRetired })
+            })
+          );
+          return true;
+        }
+        if (method === "GET" && pathname === "/owner/api/sac/activity") {
+          const limit = queryLimit("limit", SAC_MAX_ACTIVITY_LIMIT);
+          if (limit === null) {
+            sendJson(res, 400, {
+              error: { code: "invalid_sac_query", message: "SAC activity limit is invalid" }
+            });
+            return true;
+          }
+          sendJson(res, 200, {
+            activity: options.sac.activity(limit)
+          });
+          return true;
+        }
+        if (method === "GET" && pathname === "/owner/api/sac/agents") {
+          const agentLimit = queryLimit("agentLimit", SAC_MAX_AGENT_LIMIT);
+          const includeRetired = queryFlag("includeRetired");
+          if (agentLimit === null || includeRetired === null) {
+            sendJson(res, 400, {
+              error: { code: "invalid_sac_query", message: "SAC agent query is invalid" }
+            });
+            return true;
+          }
+          sendJson(res, 200, {
+            agents: options.sac.agents({
+              ...(agentLimit === undefined ? {} : { agentLimit }),
+              ...(includeRetired === undefined ? {} : { includeRetired })
+            })
+          });
+          return true;
+        }
+        const retireMatch = /^\/owner\/api\/sac\/agents\/([^/]+)\/retire$/u.exec(pathname);
+        if (method === "POST" && retireMatch !== null) {
+          if (!requireCsrf(req, res, session)) return true;
+          let agentId: string;
+          try {
+            agentId = decodeURIComponent(retireMatch[1] ?? "");
+          } catch {
+            sendJson(res, 400, {
+              error: { code: "sac_invalid_agent_id", message: "Agent ID is malformed" }
+            });
+            return true;
+          }
+          try {
+            sendJson(res, 200, options.sac.retire(agentId));
+          } catch (error) {
+            if (!sendSacError(error)) throw error;
+          }
+          return true;
         }
       }
       if (method === "POST" && pathname === "/owner/api/logout") {

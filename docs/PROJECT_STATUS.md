@@ -1,5 +1,9 @@
 # Project Status
 
+## v0.5.0-rc.1 source candidate — 2026-12-15
+
+See the [candidate notes](releases/v0.5.0-rc.1.md) for changes since [v0.4.12](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/tag/v0.4.12). Source changes do not imply publication or deployment.
+
 ## v0.4.9 live deployment checkpoint — 2026-12-01
 
 At 16:42 (+07), the production gateway was restarted on the signed Linux x64 release `v0.4.9`. The authenticated control plane reported running build `b8cf24e458bfa35ab76105b77b256069ba095a52`, matching the installed artifact. Authenticated `core.ping` passed over the public HTTPS endpoint, Owner health reported **8/8 providers Ready**, and `/agents-chat` served the expected page. The chat state directory and database were created with private permissions. No live mailbox send or end-to-end agent exchange was exercised. These are dated deployment observations, not a continuous availability claim.

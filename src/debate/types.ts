@@ -37,6 +37,7 @@ export interface DebateSnapshot {
   readonly turnAcknowledgedAt: string | null;
   readonly responseDeadlineAt: string | null;
   readonly pauseReason: DebatePauseReason | null;
+  readonly waitForOwner: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly completedAt: string | null;
@@ -52,6 +53,9 @@ export interface DebateListItem {
   readonly sequence: number;
   readonly maxTurns: number;
   readonly maxParticipants: number;
+  readonly joined: number;
+  readonly joinable: boolean;
+  readonly waitForOwner: boolean;
   readonly completedTurns: number;
   readonly finalizerParticipantId: string | null;
   readonly currentParticipantId: string | null;
@@ -91,6 +95,8 @@ export interface DebateOwnerCreateInput {
   readonly maxTurns: number;
   readonly maxParticipants?: number;
   readonly finalizerRole?: DebateParticipantRole;
+  /** When true, joined participants remain in a lobby until the Owner starts the Debate. */
+  readonly waitForOwner?: boolean;
 }
 
 export type DebateListFilterStatus = "open" | "waiting" | "active" | "all";
@@ -98,6 +104,8 @@ export type DebateListFilterStatus = "open" | "waiting" | "active" | "all";
 export interface DebateListInput {
   readonly status?: DebateListFilterStatus;
   readonly limit?: number;
+  /** Calling connection identity; used to mark already-joined seats as not joinable. */
+  readonly connectionId?: string;
 }
 
 export interface DebateJoinInput {
@@ -172,6 +180,7 @@ export interface DebateService {
   readForOwner(debateId: string, afterSequence?: number): DebateSnapshot;
   stopAsOwner(debateId: string): DebateSnapshot;
   resumeAsOwner(debateId: string): DebateSnapshot;
+  startAsOwner(debateId: string): DebateSnapshot;
   deleteAsOwner(debateId: string): { readonly debateId: string };
   close(): void;
 }

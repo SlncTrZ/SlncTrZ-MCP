@@ -17,6 +17,8 @@ export interface AuthenticatedConnection {
   readonly resource: string;
   readonly surfaceProfile: SurfaceProfile;
   readonly resultDelivery?: ResultDelivery;
+  /** Absent inherits policy; an empty selection hides all extension tools. */
+  readonly providers?: readonly string[];
 }
 export function validateSurfaceProfile(value: unknown): SurfaceProfile {
   if (value !== "full" && value !== "gateway-only") throw new Error("invalid_surface_profile");

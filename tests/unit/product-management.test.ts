@@ -118,6 +118,44 @@ async function rollbackCompatibilityFixture() {
   return { root, workspace, installRoot, stateRoot, configRoot, fetch };
 }
 
+async function upgradeCompatibilityFixture() {
+  const root = await directory("slnctrz-management-upgrade-compat-");
+  const workspace = await directory("slnctrz-management-upgrade-workspace-");
+  const installRoot = join(root, "install");
+  const stateRoot = join(root, "state");
+  const configRoot = join(root, "config");
+  const releases = {
+    "0.4.12": Buffer.from("#!/bin/sh\necho v0.4.12\n"),
+    "0.5.0": Buffer.from("#!/bin/sh\necho v0.5.0\n")
+  };
+  const fetch = releaseFetch(releases);
+  await prepareProductSetup(
+    {
+      installMode: "user",
+      port: 9150,
+      initialPath: workspace,
+      manifestUrl: "https://updates.example.test/0.4.12/manifest.json",
+      installRoot,
+      stateRoot,
+      configRoot
+    },
+    { fetch, checkPort: async () => undefined, releaseTrustKeys: TEST_RELEASE_TRUST_KEYS }
+  );
+  const management = {
+    stateRoot,
+    releaseTrustKeys: TEST_RELEASE_TRUST_KEYS,
+    fetch: (async (
+      input: Parameters<typeof globalThis.fetch>[0],
+      init?: Parameters<typeof globalThis.fetch>[1]
+    ) => {
+      const url = String(input);
+      if (url.includes("example.test")) return fetch(input, init);
+      return new Response('{"status":"ok"}', { status: 200 });
+    }) as typeof globalThis.fetch
+  };
+  return { root, workspace, installRoot, stateRoot, configRoot, fetch, management };
+}
+
 describe("installed product management", () => {
   it(
     "keeps activation unchanged when client config preparation fails",
@@ -218,6 +256,7 @@ describe("installed product management", () => {
 
   it("validates config changes, preserves advanced non-secret keys, and can return to local mode", async () => {
     const f = await fixture();
+    const customHarness = join(f.root, "custom-harness");
     await writeFile(
       join(f.configRoot, "gateway.env"),
       [
@@ -231,6 +270,7 @@ describe("installed product management", () => {
         "SLNCTRZ_ALLOWED_HOSTS=localhost,127.0.0.1",
         "SLNCTRZ_ALLOWED_ORIGINS=localhost,127.0.0.1",
         `SLNCTRZ_STATE_ROOT=${f.stateRoot}`,
+        `SLNCTRZ_HARNESS_ROOT=${customHarness}`,
         ""
       ].join("\n"),
       "utf8"
@@ -245,6 +285,8 @@ describe("installed product management", () => {
     expect(persistedAdvanced).toContain("SLNCTRZ_MAX_DYNAMIC_CLIENTS=2048");
     expect(persistedAdvanced).toContain("SLNCTRZ_CONTROL_PORT=3998");
     expect(persistedAdvanced).toContain("SLNCTRZ_TELEMETRY_ENABLED=false");
+    expect(persistedAdvanced).toContain(`SLNCTRZ_HARNESS_ROOT=${customHarness}`);
+    expect(await showProductConfig(management)).toMatchObject({ harnessRoot: customHarness });
     await setProductConfig("public-url", "https://mcp.example.test/mcp", management);
     const publicConfig = await readFile(join(f.configRoot, "gateway.env"), "utf8");
     expect(publicConfig).toContain("SLNCTRZ_ALLOWED_HOSTS=localhost,127.0.0.1,mcp.example.test");
@@ -305,6 +347,126 @@ describe("installed product management", () => {
     expect(await readFile(activationFile, "utf8")).toBe(activationBefore);
     expect(await readFile(gatewayConfigFile, "utf8")).toBe(configBefore);
   });
+
+  it("diagnoses v0.4.12 -> v0.5.0 launcher, settings and rollback compatibility and repairs the launcher", async () => {
+    const f = await upgradeCompatibilityFixture();
+    const gatewayConfigFile = join(f.configRoot, "gateway.env");
+    const customHarness = join(f.root, "custom-harness");
+    const baseConfig = await readFile(gatewayConfigFile, "utf8");
+    const configWithAdvancedKeys = [
+      baseConfig.trimEnd(),
+      `SLNCTRZ_HARNESS_ROOT=${customHarness}`,
+      "SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS=3600",
+      ""
+    ].join("\n");
+    await writeFile(gatewayConfigFile, configWithAdvancedKeys, "utf8");
+
+    const beforeUpgrade = await runDoctor(f.management);
+    expect(beforeUpgrade).toContainEqual(
+      expect.objectContaining({
+        level: "FAIL",
+        code: "runtime_config_release_incompatible"
+      })
+    );
+    expect(beforeUpgrade).toContainEqual(
+      expect.objectContaining({ level: "PASS", code: "launcher_managed_ok" })
+    );
+
+    const updated = await updateProduct(
+      { manifestUrl: "https://updates.example.test/0.5.0/manifest.json" },
+      f.management
+    );
+    expect(updated.activation).toMatchObject({ version: "0.5.0", previousVersion: "0.4.12" });
+    const launcherPath = join(f.installRoot, userPlatformLayout().launcherFileName);
+    if (process.platform === "win32") {
+      await writeFile(launcherPath, "stale v0.4.12 launcher", "utf8");
+    } else {
+      const launcher = await readFile(launcherPath, "utf8");
+      await writeFile(
+        launcherPath,
+        launcher
+          .split("\n")
+          .filter(
+            (line) =>
+              !line.includes("SLNCTRZ_HARNESS_ROOT") &&
+              !line.includes("SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS")
+          )
+          .join("\n"),
+        "utf8"
+      );
+    }
+
+    const beforeRepair = await runDoctor(f.management);
+    expect(beforeRepair).toContainEqual(
+      expect.objectContaining({ level: "FAIL", code: "launcher_managed_mismatch" })
+    );
+    if (process.platform !== "win32") {
+      const keyMismatch = beforeRepair.find((item) => item.code === "launcher_config_key_mismatch");
+      expect(keyMismatch).toMatchObject({ level: "FAIL" });
+      expect(keyMismatch?.message).toContain("SLNCTRZ_HARNESS_ROOT");
+    }
+    expect(beforeRepair).toContainEqual(
+      expect.objectContaining({ level: "PASS", code: "runtime_config_release_compatible" })
+    );
+    const rollbackWarning = beforeRepair.find(
+      (item) => item.code === "rollback_config_incompatible"
+    );
+    expect(rollbackWarning).toMatchObject({ level: "WARN" });
+    expect(rollbackWarning?.message).toContain("SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS");
+    expect(rollbackWarning?.action).toContain("remain on 0.5.0");
+
+    const repaired = await repairProduct(f.management);
+    expect(repaired.changes).toContain("restored_launcher");
+    expect(repaired.restartRequired).toBe(true);
+    expect(await readFile(gatewayConfigFile, "utf8")).toBe(configWithAdvancedKeys);
+
+    const afterRepair = await runDoctor(f.management);
+    expect(afterRepair).toContainEqual(
+      expect.objectContaining({ level: "PASS", code: "launcher_managed_ok" })
+    );
+    expect(afterRepair.some((item) => item.code === "launcher_managed_mismatch")).toBe(false);
+    expect(afterRepair.some((item) => item.code === "launcher_config_key_mismatch")).toBe(false);
+    expect(afterRepair).toContainEqual(
+      expect.objectContaining({ level: "WARN", code: "rollback_config_incompatible" })
+    );
+
+    await writeFile(
+      gatewayConfigFile,
+      `${baseConfig.trimEnd()}\nSLNCTRZ_HARNESS_ROOT=${customHarness}\n`,
+      "utf8"
+    );
+    const afterSettingsCleanup = await runDoctor(f.management);
+    expect(afterSettingsCleanup).toContainEqual(
+      expect.objectContaining({ level: "PASS", code: "rollback_config_compatible" })
+    );
+    expect(afterSettingsCleanup.some((item) => item.code === "rollback_config_incompatible")).toBe(
+      false
+    );
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "doctor detects launcher mode drift and repair restores the managed mode",
+    async () => {
+      const f = await fixture();
+      const launcherPath = join(f.installRoot, userPlatformLayout().launcherFileName);
+      await chmod(launcherPath, 0o644);
+      const before = await runDoctor({
+        stateRoot: f.stateRoot,
+        fetch: f.fetch,
+        releaseTrustKeys: TEST_RELEASE_TRUST_KEYS
+      });
+      const mismatch = before.find((item) => item.code === "launcher_mode_mismatch");
+      expect(mismatch).toMatchObject({ level: "FAIL" });
+      expect(mismatch?.action).toContain("slnctrz-mcp repair");
+      const repaired = await repairProduct({
+        stateRoot: f.stateRoot,
+        fetch: f.fetch,
+        releaseTrustKeys: TEST_RELEASE_TRUST_KEYS
+      });
+      expect(repaired.changes).toContain("fixed_launcher_mode");
+      expect((await stat(launcherPath)).mode & 0o777).toBe(0o755);
+    }
+  );
 
   it("rejects a tampered signed manifest before artifact download or activation", async () => {
     const f = await fixture();

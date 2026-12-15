@@ -962,7 +962,7 @@ export class OAuthService implements OAuthTokenVerifier {
       );
       this.#emit("token.refreshed", "success", clientId);
       void this.#onAuthorized?.(clientId).catch(() => undefined);
-      return { ...response, expires_in: receipt.issuedAt + this.#accessTokenTtlSeconds - now };
+      return { ...response, expires_in: receipt.accessExpiresAt - now };
     } catch (error) {
       return this.#failTokenExchange(
         error,
@@ -1147,6 +1147,7 @@ export class OAuthService implements OAuthTokenVerifier {
       scopes: [...record.scopes],
       resource: record.resource,
       surfaceProfile: record.surfaceProfile,
+      ...(record.providers === undefined ? {} : { providers: record.providers }),
       resultDelivery: record.resultDelivery ?? "structured"
     };
   }
