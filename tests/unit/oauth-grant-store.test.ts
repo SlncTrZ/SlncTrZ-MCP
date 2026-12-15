@@ -128,10 +128,14 @@ describe("durable OAuth grants and profiles", () => {
     const other = issue(f.service, client);
     const connection = await f.service.authenticateConnection(first.access_token);
     f.owner.setProviders(connection.grantId, ["cyberbrain"]);
+    f.owner.setToolNaming(connection.grantId, "double-underscore");
     f.store.close();
     const reopened = f.open();
     const current = () => reopened.service.authenticateConnection(first.access_token);
     expect((await current()).providers).toEqual(["cyberbrain"]);
+    expect((await current()).toolNaming).toBe("double-underscore");
+    reopened.owner.setToolNaming(connection.grantId, "canonical");
+    expect((await current()).toolNaming ?? "canonical").toBe("canonical");
     expect(
       (await reopened.service.authenticateConnection(other.access_token)).providers
     ).toBeUndefined();

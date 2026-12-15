@@ -2,6 +2,14 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
+## 0.5.1
+
+Date: 2026-12-15
+
+### Added
+
+- Per-connection tool names for Gemini and Antigravity: choose `underscore` or `double-underscore` in Connections. Both reserve 12 characters for `mcp_slnctrz_`. Existing clients keep canonical names.
+
 ## 0.5.0
 
 Date: 2026-12-15

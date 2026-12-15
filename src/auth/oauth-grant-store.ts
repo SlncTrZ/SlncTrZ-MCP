@@ -5,6 +5,7 @@ import { closeSync, chmodSync, lstatSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { validateToolNaming, type ToolNaming } from "../kernel/tool-identity.js";
 import * as z from "zod/v4";
 import { ensureWindowsPrivateAcl } from "../shared/windows-private-acl.js";
 import {
@@ -115,6 +116,7 @@ export interface OAuthGrantStore {
   setConnectionLabel(grantId: string, label: string, now: number): void;
   setResultDelivery(grantId: string, delivery: ResultDelivery, now: number): void;
   setProviders(grantId: string, providers: readonly string[] | null, now: number): void;
+  setToolNaming(grantId: string, profile: ToolNaming, now: number): void;
   getClientDefault(clientId: string): SurfaceProfile | undefined;
   setClientDefault(clientId: string, profile: SurfaceProfile): void;
   setGrantProfile(grantId: string, profile: SurfaceProfile, now: number): void;
@@ -149,6 +151,7 @@ function grantFromRow(row: Record<string, unknown>): GrantRecord {
     return {
       ...parsed,
       connectionId: parsed.grantId,
+      ...(row.toolNaming == null ? {} : { toolNaming: validateToolNaming(row.toolNaming) }),
       ...(providers === undefined ? {} : { providers })
     };
   } catch {
@@ -302,7 +305,11 @@ export function createSqliteOAuthGrantStore(
     });
     // Additive presentation state preserves OAuth-v3 authority and downgrade compatibility.
     transaction(() => {
-      db.exec(`CREATE TABLE IF NOT EXISTS grant_providers (
+      db.exec(`CREATE TABLE IF NOT EXISTS grant_tool_naming (
+        grantId TEXT PRIMARY KEY REFERENCES grants(grantId) ON DELETE CASCADE,
+        toolNaming TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS grant_providers (
         grantId TEXT PRIMARY KEY REFERENCES grants(grantId) ON DELETE CASCADE,
         providers TEXT NOT NULL
       ) STRICT;
@@ -372,8 +379,9 @@ export function createSqliteOAuthGrantStore(
     const row = db
       .prepare(
         `
-      SELECT g.*, p.providers, t.expiresAt, COALESCE(d.resultDelivery,'structured') AS resultDelivery
+      SELECT g.*, n.toolNaming, p.providers, t.expiresAt, COALESCE(d.resultDelivery,'structured') AS resultDelivery
       FROM tokens t JOIN grants g ON g.grantId=t.grantId
+      LEFT JOIN grant_tool_naming n ON n.grantId=g.grantId
       LEFT JOIN grant_providers p ON p.grantId=g.grantId
       LEFT JOIN grant_result_delivery d ON d.grantId=g.grantId
       WHERE t.tokenHash=? AND t.kind=?
@@ -600,8 +608,9 @@ export function createSqliteOAuthGrantStore(
         prune(now);
         return db
           .prepare(
-            `SELECT g.*, p.providers, COALESCE(d.resultDelivery,'structured') AS resultDelivery
+            `SELECT g.*, n.toolNaming, p.providers, COALESCE(d.resultDelivery,'structured') AS resultDelivery
             FROM grants g LEFT JOIN grant_result_delivery d ON d.grantId=g.grantId
+            LEFT JOIN grant_tool_naming n ON n.grantId=g.grantId
             LEFT JOIN grant_providers p ON p.grantId=g.grantId
             ORDER BY g.createdAt, g.grantId`
           )
@@ -639,6 +648,20 @@ export function createSqliteOAuthGrantStore(
         ) {
           throw new Error("oauth_grant_not_found");
         }
+      });
+    },
+    setToolNaming(grantId, profile, now) {
+      validateToolNaming(profile);
+      transaction(() => {
+        prune(now);
+        if (!db.prepare("SELECT 1 FROM grants WHERE grantId=?").get(grantId))
+          throw new Error("oauth_grant_not_found");
+        if (profile === "canonical")
+          db.prepare("DELETE FROM grant_tool_naming WHERE grantId=?").run(grantId);
+        else
+          db.prepare(
+            "INSERT INTO grant_tool_naming VALUES(?,?) ON CONFLICT(grantId) DO UPDATE SET toolNaming=excluded.toolNaming"
+          ).run(grantId, profile);
       });
     },
     setProviders(grantId, providers, now) {

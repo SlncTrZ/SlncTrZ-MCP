@@ -250,6 +250,12 @@ try{const result=await api(path,{method:'PUT',body:JSON.stringify(body)});onSave
 catch{onFailed();status.dataset.state='error';status.textContent='Save could not be confirmed. Reload to verify before retrying.'}
 finally{controls.forEach((control,index)=>{control.disabled=disabled[index]});row.dataset.saving='false'}
 }
+function namingControl(row,status,identity,profile='canonical'){
+const label=document.createElement('label');label.className='conn-field';label.textContent='Tool names · reconnect after saving';
+const select=document.createElement('select');
+for(const [value,title] of [['canonical','Default · core.ping'],['underscore','Gemini / Antigravity · core_ping'],['double-underscore','Double underscore · core__ping']]){const option=document.createElement('option');option.value=value;option.textContent=title;select.appendChild(option)}
+select.value=profile;select.onchange=()=>saveConnectionRow(row,status,'/owner/api/connections/tool-naming',{...identity,toolNaming:select.value},result=>{profile=result.toolNaming;select.value=profile},()=>{select.value=profile});label.appendChild(select);return label;
+}
 function renderConnections(list){
 const el=q('connections');el.replaceChildren();
 for(const c of list||[]){
@@ -271,6 +277,7 @@ if(event.key==='Enter'&&!event.isComposing){event.preventDefault();const next=re
 saveConnectionRow(row,status,'/owner/api/connections/label',{grantId,label:next},result=>{label=result.label;title.textContent=label;title.title=label;cancelEdit();queueMicrotask(()=>edit.focus())},()=>{})}
 });
 top.append(title,badge,edit,rename);main.append(top,status);
+main.append(namingControl(row,status,{grantId},c.toolNaming));
 const scope=document.createElement('label');scope.className='conn-field';scope.textContent='Provider IDs · comma separated · * all allowed · blank none';
 const ids=document.createElement('input');ids.setAttribute('aria-label','Provider IDs for '+label);let saved=c.providers?.join(', ')??'*';ids.value=saved;
 const apply=btn('Apply providers','',()=>{
@@ -296,7 +303,9 @@ del.classList.add('conn-delete');controls.append(contentField,modeField,del);row
 }
 if(!(list||[]).length){const empty=document.createElement('div');empty.className='empty';empty.textContent='No active OAuth connections.';el.appendChild(empty)}
 }
-function renderHostTokens(list){const el=q('host-tokens');el.replaceChildren();for(const token of list){const row=document.createElement('div');row.className='item';const text=document.createElement('div');text.className='grow';text.textContent=token.label+' · last authenticated: '+(token.lastUsedAt===null?'never':new Date(token.lastUsedAt*1000).toLocaleString());row.appendChild(text);row.appendChild(btn('Revoke / delete','btn-danger',async()=>{if(!confirm('Revoke '+token.label+'?'))return;try{await api('/owner/api/host-tokens',{method:'DELETE',body:JSON.stringify({tokenId:token.tokenId})});await refresh()}catch(e){ownerSession?.reportError(e)}}));el.appendChild(row)}if(!list.length)el.textContent='No host tokens.'}
+function renderHostTokens(list){const el=q('host-tokens');el.replaceChildren();for(const token of list){const row=document.createElement('div');row.className='item';const text=document.createElement('div');text.className='grow';text.textContent=token.label+' · last authenticated: '+(token.lastUsedAt===null?'never':new Date(token.lastUsedAt*1000).toLocaleString());row.appendChild(text);
+const status=document.createElement('div');status.setAttribute('role','status');text.append(namingControl(row,status,{tokenId:token.tokenId},token.toolNaming),status);
+row.appendChild(btn('Revoke / delete','btn-danger',async()=>{if(!confirm('Revoke '+token.label+'?'))return;try{await api('/owner/api/host-tokens',{method:'DELETE',body:JSON.stringify({tokenId:token.tokenId})});await refresh()}catch(e){ownerSession?.reportError(e)}}));el.appendChild(row)}if(!list.length)el.textContent='No host tokens.'}
 async function refresh(){const generation=++refreshGeneration;const d=await api('/owner/api/state');if(generation!==refreshGeneration||!ownerSession?.authenticated)return;q('authority').value=d.authorityMode||'restricted';renderOverview(d);renderAdvanced(d);renderConnections(d.connections||[]);renderHostTokens(d.hostTokens||[]);const paths=q('paths');paths.innerHTML='';(d.paths||[]).forEach(p=>{const r=document.createElement('div');r.className='item';const t=document.createElement('div');t.className='grow mono';t.textContent=p;r.appendChild(t);r.appendChild(btn('Remove','btn-danger',async()=>{if(!confirm('Remove path '+p+'?'))return;await api('/owner/api/paths',{method:'DELETE',body:JSON.stringify({path:p})});await refresh()}));paths.appendChild(r)});if((d.paths||[]).length===0){const e=document.createElement('div');e.className='empty';e.textContent='No paths configured.';paths.appendChild(e)}renderCommands(d.commands||[],d.commandCatalog);renderMcp(d.mcpServers||[]);syncCommandHeight();ownerSession?.ready()}
 function syncCommandHeight(){}
 function renderCommands(list,state){const el=q('commands');el.innerHTML='';if(state&&state.status!=='ready'){const e=document.createElement('div');e.className='error';e.textContent=state.message||('Command catalog '+state.status+'.');el.appendChild(e)}const risky=new Set(['bash','sh','powershell','cmd','python','python3','node','perl','ruby','sudo','su','docker','systemctl','apt','apt-get']);list.forEach(c=>{const name=String(c[0]||'');const chip=document.createElement('span');chip.className='cmd-chip';const label=document.createElement('span');label.textContent=c.join(' ')+(risky.has(name)?' ⚠':'');if(risky.has(name))label.title='This command can exercise the full OS permissions of the SlncTrZ runtime account.';const x=document.createElement('button');x.className='chip-x';x.title='Remove '+name;x.textContent='×';x.onclick=guardOwnerAction(async()=>{if(!confirm('Remove command '+name+'?'))return;await removeCommand(name);await refresh()});chip.append(label,x);el.appendChild(chip)});if(list.length===0&&(!state||state.status==='ready')){const e=document.createElement('div');e.className='empty';e.textContent='No commands allowed.';el.appendChild(e)}}
@@ -384,7 +393,7 @@ export function createOwnerWebConsole(options: {
     | "setConnectionLabel"
     | "revokeGrant"
   > &
-    Partial<Pick<OwnerConnectionService, "setResultDelivery" | "setProviders">>;
+    Partial<Pick<OwnerConnectionService, "setResultDelivery" | "setProviders" | "setToolNaming">>;
   readonly debates?: Pick<
     DebateService,
     | "createAsOwner"
@@ -779,6 +788,55 @@ export function createOwnerWebConsole(options: {
           clientId: body.clientId,
           surfaceProfile: body.surfaceProfile
         });
+        return true;
+      }
+      if (method === "PUT" && pathname === "/owner/api/connections/tool-naming") {
+        if (!requireCsrf(req, res, session)) return true;
+        const body = (await readBoundedJson(req, MAX_BODY_BYTES)) as {
+          grantId?: unknown;
+          tokenId?: unknown;
+          toolNaming?: unknown;
+        } | null;
+        const { grantId, tokenId, toolNaming } = body ?? {};
+        const id = grantId ?? tokenId;
+        if (
+          (grantId === undefined) === (tokenId === undefined) ||
+          typeof id !== "string" ||
+          !id ||
+          id.length > 256 ||
+          (toolNaming !== "canonical" &&
+            toolNaming !== "underscore" &&
+            toolNaming !== "double-underscore")
+        ) {
+          sendJson(res, 400, {
+            error: {
+              code: "invalid_tool_naming",
+              message: "Choose one connection and a valid tool naming profile"
+            }
+          });
+          return true;
+        }
+        const store = grantId === undefined ? options.hostTokens : options.connections;
+        if (!store?.setToolNaming) {
+          sendJson(res, 503, {
+            error: { code: "connections_unavailable", message: "Connection store unavailable" }
+          });
+          return true;
+        }
+        try {
+          store.setToolNaming(id, toolNaming);
+        } catch (error) {
+          if (!(
+            error instanceof Error &&
+            ["oauth_grant_not_found", "host_token_not_found"].includes(error.message)
+          ))
+            throw error;
+          sendJson(res, 404, {
+            error: { code: "unknown_connection", message: "Connection no longer exists" }
+          });
+          return true;
+        }
+        sendJson(res, 200, { toolNaming });
         return true;
       }
       if (method === "PUT" && pathname === "/owner/api/connections/providers") {

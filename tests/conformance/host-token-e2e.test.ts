@@ -303,6 +303,24 @@ describe("ADR-030 host bearer integration", () => {
     expect((await f.rpc(f.tokens.access_token)).status).toBe(200);
     expect((await f.rpc(host.token)).status).toBe(200);
   });
+  it("exposes only the selected names for a host token and dispatches provider calls", async () => {
+    const f = await fixture();
+    const host = f.store.issue("Gemini");
+    f.store.setToolNaming(host.metadata.tokenId, "underscore");
+    const names =
+      (await f.payload(await f.rpc(host.token))).result?.tools?.map((t) => t.name) ?? [];
+    expect(names).toEqual(expect.arrayContaining(["core_ping", "sample_echo"]));
+    expect(names).not.toContain("core_read");
+    for (const name of names) expect(`mcp_slnctrz_${name}`).toMatch(/^[A-Za-z0-9_]{1,64}$/u);
+    const call = async (name: string) =>
+      f.payload(await f.rpc(host.token, "tools/call", { name, arguments: { value: "ok" } }));
+    expect((await call("sample.echo")).error).toBeDefined();
+    expect((await call("sample_echo")).result?.isError).not.toBe(true);
+    expect(f.providerCalls).toHaveLength(1);
+    expect(
+      (await f.payload(await f.rpc(f.tokens.access_token))).result?.tools?.map((t) => t.name)
+    ).toContain("core.ping");
+  });
   it("accepts host tokens with a hard authority ceiling on listing and dispatch; retains OAuth Full/PKCE/refresh", async () => {
     const f = await fixture();
     const host = f.store.issue("OpenCode");

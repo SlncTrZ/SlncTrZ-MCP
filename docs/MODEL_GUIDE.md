@@ -4,6 +4,8 @@ Owner-controlled access from Web AI to your Linux or Windows machine through Sln
 
 ## Connect and verify
 
+**Tool names:** this guide uses canonical IDs. Check `tools/list` first: ping may be `core.ping`, `core_ping` or `core__ping`. Call the advertised spelling with `{}` and read `structuredContent.toolNaming`. Use listed names for every call, including hashed names. [Gemini / Antigravity setup](USER_GUIDE.md#gemini-and-antigravity)
+
 1. Add a **Streamable HTTP** MCP server. Use `http://127.0.0.1:3100/mcp` on the gateway machine or the Owner's `https://gateway.example/mcp` remotely. Replace the example host. Do not connect to the Console or control port.
 2. Use a separate OAuth grant per agent. For unattended Gateway-only clients, use a separate [Host Token](USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) in the client's secret store as `Authorization: Bearer <token>`. Never send credentials in a prompt. [Web clients](USER_GUIDE.md#connect-an-ai-web-client) · [OpenCode, Pi, Codex and Claude Code](GATEWAY_ONLY.md)
 3. Let the client initialize MCP. Call `core.ping` with `{}`. Check `surfaceProfile` and `extensions`, then page through `tools/list` or search by namespace. Use the names and argument schemas your client exposes.

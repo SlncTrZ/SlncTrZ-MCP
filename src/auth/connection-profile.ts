@@ -1,5 +1,6 @@
 /** Internal connection policy; deliberately separate from MCP SDK AuthInfo. */
 import { SAC_TOOL_NAMES } from "../sac/tool-names.js";
+import type { ToolNaming } from "../kernel/tool-identity.js";
 
 export type ResultDelivery = "structured" | "full-content";
 export function validateResultDelivery(value: unknown): ResultDelivery {
@@ -17,6 +18,7 @@ export interface AuthenticatedConnection {
   readonly resource: string;
   readonly surfaceProfile: SurfaceProfile;
   readonly resultDelivery?: ResultDelivery;
+  readonly toolNaming?: ToolNaming;
   /** Absent inherits policy; an empty selection hides all extension tools. */
   readonly providers?: readonly string[];
 }

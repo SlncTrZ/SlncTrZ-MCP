@@ -88,6 +88,10 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
         setGrantProfile(grantId, profile) {
           profiles.push({ grantId, profile });
         },
+        setToolNaming(grantId, profile) {
+          expect(grantId).toBe("grant-1");
+          expect(profile).toBe("underscore");
+        },
         setProviders(grantId, providers) {
           if (grantId !== "grant-1") throw new Error("oauth_grant_not_found");
           expect(providers).toEqual(["sample"]);
@@ -360,6 +364,8 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
     runInNewContext(
       "function showError" +
         errorHelpers +
+        "function namingControl" +
+        ownerPage.split("function namingControl")[1]?.split("function renderConnections")[0] +
         "function renderConnections(list)" +
         renderBody +
         ";renderConnections([{grantId:'grant-1',label:'Agent 1',surfaceProfile:'full'}]);",
@@ -438,6 +444,15 @@ describe("Owner v0.3.3 connection and Debate surfaces", () => {
     expect((await choose(["sample", "sample"])).status).toBe(400);
     expect((await choose(["sample"], "gone")).status).toBe(404);
     expect((await choose(["sample"])).status).toBe(200);
+    const naming = (toolNaming: string, token = csrf) =>
+      fetch(`${origin}/owner/api/connections/tool-naming`, {
+        method: "PUT",
+        headers: { cookie, "content-type": "application/json", "x-slnctrz-csrf": token },
+        body: JSON.stringify({ grantId: "grant-1", toolNaming })
+      });
+    expect((await naming("underscore", "bad")).status).toBe(403);
+    expect((await naming("invalid")).status).toBe(400);
+    expect((await naming("underscore")).status).toBe(200);
     const deliveryEndpoint = origin + "/owner/api/connections/result-delivery";
     expect(
       (

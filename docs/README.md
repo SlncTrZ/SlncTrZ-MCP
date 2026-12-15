@@ -25,7 +25,7 @@
 | Inspect lifecycle ledger wiring               | [Lifecycle Wiring](LIFECYCLE_WIRING.md)                                                                  |
 | Give an agent operational guidance            | [Model Guide](MODEL_GUIDE.md)                                                                            |
 
-[v0.5.0 notes](releases/v0.5.0.md) cover upgrades from v0.4.12, [runtime settings](RUNTIME_SETTINGS.md), [debate lobbies](DEBATE.md) and [Agents Chat](AGENTS_CHAT.md).
+[v0.5.1 notes](releases/v0.5.1.md) · [Gemini and Antigravity](USER_GUIDE.md#gemini-and-antigravity) · [Runtime settings](RUNTIME_SETTINGS.md) · [Debate lobbies](DEBATE.md) · [Agents Chat](AGENTS_CHAT.md).
 Check [published releases](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest) for availability. Start with the [OS installation steps](USER_GUIDE.md#1-installation--endpoints),
 then [AI Web](USER_GUIDE.md#connect-an-ai-web-client) or [coding-agent recipes](GATEWAY_ONLY.md).
 The [client evidence matrix](CODING_AGENTS.md#client-evidence-matrix) marks help checks and

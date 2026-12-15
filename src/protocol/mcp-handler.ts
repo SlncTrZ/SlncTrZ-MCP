@@ -24,6 +24,7 @@ import { createMcpServer, type GatewayInfo } from "./mcp-server.js";
 export type { GatewayInfo };
 
 export interface McpHandlerOptions {
+  readonly onToolCall?: (canonicalId: string) => void;
   readonly onError?: (error: Error) => void;
   readonly kernelPolicy?: KernelPolicySnapshot;
   readonly toolAudit?: ToolAuditSink;
@@ -50,6 +51,7 @@ export function createGatewayMcpHandler(options: McpHandlerOptions = {}): McpHtt
   return createMcpHandler(
     (context) =>
       createMcpServer({
+        ...(options.onToolCall ? { onToolCall: options.onToolCall } : {}),
         kernelPolicy,
         ...(options.ownerConsoleUrl === undefined
           ? {}

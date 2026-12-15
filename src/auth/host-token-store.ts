@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import { DEFAULT_MAX_PERSISTED_AUDIT_ROWS } from "../observability/sqlite-audit.js";
 import { ensureWindowsPrivateAcl } from "../shared/windows-private-acl.js";
 
+import { validateToolNaming, type ToolNaming } from "../kernel/tool-identity.js";
 const MAX_HOST_TOKENS = 64;
 const LEGACY_IDLE_SECONDS = 15 * 24 * 60 * 60;
 const DEFAULT_LAST_USED_DEBOUNCE_SECONDS = 60;
@@ -13,6 +14,7 @@ const MIN_AUDIT_PRUNE_BATCH_LIMIT = 1024;
 const MAX_AUDIT_PRUNE_BATCH = 64;
 
 export interface HostTokenMetadata {
+  readonly toolNaming?: ToolNaming;
   readonly tokenId: string;
   readonly label: string;
   readonly createdAt: number;
@@ -113,6 +115,16 @@ export class HostTokenStore {
             .run(cutoff);
           this.#db.exec("DROP TABLE host_tokens");
         }
+        if (
+          !this.#db
+            .prepare("PRAGMA table_info(permanent_host_tokens)")
+            .all()
+            .some((column) => column.name === "toolNaming")
+        ) {
+          this.#db.exec(
+            "ALTER TABLE permanent_host_tokens ADD COLUMN toolNaming TEXT NOT NULL DEFAULT 'canonical'"
+          );
+        }
         // Older versions see no usable rows and cannot mutate the permanent credentials.
         this.#db.exec(`CREATE VIEW IF NOT EXISTS host_tokens AS
           SELECT NULL AS tokenHash, NULL AS tokenId, NULL AS label,
@@ -187,6 +199,15 @@ export class HostTokenStore {
     });
   }
 
+  setToolNaming(tokenId: string, profile: ToolNaming): void {
+    if (
+      !this.#db
+        .prepare("UPDATE permanent_host_tokens SET toolNaming=? WHERE tokenId=?")
+        .run(validateToolNaming(profile), tokenId).changes
+    )
+      throw new Error("host_token_not_found");
+  }
+
   authenticate(
     token: string,
     now: number = Math.floor(Date.now() / 1000)
@@ -197,7 +218,7 @@ export class HostTokenStore {
     return this.#transaction(() => {
       const row = this.#db
         .prepare(
-          "SELECT tokenHash,tokenId,label,createdAt,lastUsedAt FROM permanent_host_tokens WHERE tokenHash=?"
+          "SELECT tokenHash,tokenId,label,createdAt,lastUsedAt,toolNaming FROM permanent_host_tokens WHERE tokenHash=?"
         )
         .get(tokenHash) as (HostTokenMetadata & { tokenHash: string }) | undefined;
       if (!row) return undefined;
@@ -216,7 +237,15 @@ export class HostTokenStore {
       }
       // Used events are never debounced: every successful authentication remains auditable.
       this.#audit(row.tokenId, "used", "host", now);
-      return { tokenId: row.tokenId, label: row.label, createdAt: row.createdAt, lastUsedAt };
+      return {
+        tokenId: row.tokenId,
+        label: row.label,
+        createdAt: row.createdAt,
+        lastUsedAt,
+        ...(row.toolNaming === "canonical"
+          ? {}
+          : { toolNaming: validateToolNaming(row.toolNaming) })
+      };
     });
   }
 
@@ -236,7 +265,7 @@ export class HostTokenStore {
     // SAFETY: The projection matches the types and nullability of the STRICT table columns.
     return this.#db
       .prepare(
-        "SELECT tokenId,label,createdAt,lastUsedAt FROM permanent_host_tokens ORDER BY createdAt,tokenId"
+        "SELECT tokenId,label,createdAt,lastUsedAt,toolNaming FROM permanent_host_tokens ORDER BY createdAt,tokenId"
       )
       .all() as unknown as HostTokenMetadata[];
   }

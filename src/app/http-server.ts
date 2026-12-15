@@ -493,8 +493,12 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
           return;
         }
         let requestHandler: ReturnType<typeof createGatewayMcpHandler>;
+        let dispatchedTool: string | undefined;
         try {
           requestHandler = createGatewayMcpHandler({
+            onToolCall: (id) => {
+              dispatchedTool = id;
+            },
             ...(options.onError === undefined ? {} : { onError: reportError }),
             kernelPolicy: resolution.snapshot,
             ...(options.ownerConsoleUrl === undefined
@@ -547,7 +551,7 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
                   timestamp: new Date(startedAt).toISOString(),
                   workspaceId: resolution.snapshot.workspaceId,
                   requestKind: usage.requestKind,
-                  ...(usage.toolId === undefined ? {} : { toolId: usage.toolId }),
+                  ...(usage.toolId === undefined ? {} : { toolId: dispatchedTool ?? usage.toolId }),
                   inputBytes: parsed.bytes,
                   outputBytes,
                   estimatedInputTokens: estimateTokensFromBytes(parsed.bytes),

@@ -21,6 +21,7 @@ export function authenticateHostToken(
       scopes: ["mcp:tools"],
       resource: resource.href,
       surfaceProfile: "gateway-only",
+      ...(metadata.toolNaming === undefined ? {} : { toolNaming: metadata.toolNaming }),
       resultDelivery: "structured"
     }
   };

@@ -1,5 +1,6 @@
 /** Owner-only foundation. Callers MUST authenticate the Owner before invoking mutations. */
 import type { OAuthGrantStore } from "./oauth-grant-store.js";
+import type { ToolNaming } from "../kernel/tool-identity.js";
 import type { ResultDelivery, SurfaceProfile } from "./connection-profile.js";
 
 export class OwnerConnectionService {
@@ -13,6 +14,9 @@ export class OwnerConnectionService {
   }
   setGrantProfile(grantId: string, profile: SurfaceProfile): void {
     this.store.setGrantProfile(grantId, profile, this.now());
+  }
+  setToolNaming(grantId: string, profile: ToolNaming): void {
+    this.store.setToolNaming(grantId, profile, this.now());
   }
   setProviders(grantId: string, providers: readonly string[] | null): void {
     this.store.setProviders(grantId, providers, this.now());

@@ -6,6 +6,7 @@
  */
 
 import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
+import { exposedToolName } from "../kernel/tool-identity.js";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import * as z from "zod/v4";
 import {
@@ -166,6 +167,7 @@ export interface GatewayInfo {
 }
 
 export interface McpServerOptions {
+  readonly onToolCall?: (canonicalId: string) => void;
   readonly kernelPolicy?: KernelPolicySnapshot;
   readonly principal?: AuthenticatedPrincipal;
   readonly toolAudit?: ToolAuditSink;
@@ -555,17 +557,44 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     [...configuredIds].filter((id) => runtime?.isReady(id) && runtime.provider(id) !== undefined)
   );
   const offered = configured.filter((tool) => ready.has(tool.providerId));
-  const guidance = providerGuidance(ready, selected);
+  const naming = options.authenticatedConnection?.toolNaming ?? "canonical";
+  const expose = (name: string) => exposedToolName(name, naming);
+  const namingHint =
+    naming === "canonical"
+      ? ""
+      : `Tool names: ${naming}. Call ${expose("core.ping")} first. Documentation uses canonical IDs; always use exact tools/list names, including hash suffixes.`;
+  const discovery =
+    naming === "canonical"
+      ? providerGuidance(ready, selected)
+      : [...(selected ?? ready)]
+          .filter((id) => ready.has(id))
+          .slice(0, 16)
+          .map((id) => {
+            const example = offered.find((t) => t.providerId === id);
+            return example ? `${id}: ${expose(example.canonicalId)}` : id;
+          })
+          .join(", ");
+  const guidance = [namingHint, discovery].filter(Boolean).join("\n");
+  const describe = (text: string) =>
+    naming === "canonical"
+      ? text
+      : text.replace(
+          /\b(?:core|context|connection|skills|task|debate|sac)\.(?:[a-z][a-z_0-9]*|\*)/gu,
+          (id) =>
+            id.endsWith("*") ? id.replace(".", naming === "underscore" ? "_" : "__") : expose(id)
+        );
   const server = new McpServer(SERVER_INFO, {
-    instructions: fullSurface
-      ? [
-          agentHarness === undefined ? "" : buildAgentHarnessInstructions(agentHarness),
-          options.harnessRuntime === undefined ? "" : HARNESS_GUIDANCE,
-          guidance
-        ]
-          .filter(Boolean)
-          .join("\n\n")
-      : [GATEWAY_ONLY_GUIDANCE, guidance].filter(Boolean).join("\n\n")
+    instructions: describe(
+      fullSurface
+        ? [
+            agentHarness === undefined ? "" : buildAgentHarnessInstructions(agentHarness),
+            options.harnessRuntime === undefined ? "" : HARNESS_GUIDANCE,
+            guidance
+          ]
+            .filter(Boolean)
+            .join("\n\n")
+        : [GATEWAY_ONLY_GUIDANCE, guidance].filter(Boolean).join("\n\n")
+    )
   });
   // All tools, including harness and providers, use the same connection-bound formatter.
   const delivery = options.authenticatedConnection?.resultDelivery ?? "structured";
@@ -574,8 +603,17 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
   server.registerTool = ((...args: Parameters<typeof server.registerTool>) => {
     registeredToolCount += 1;
     const callback = args[2];
-    return registerTool(args[0], args[1], async (...callArgs: Parameters<typeof callback>) =>
-      deliverToolResult(await callback(...callArgs), delivery)
+    const config =
+      naming === "canonical" || !args[1].description
+        ? args[1]
+        : { ...args[1], description: describe(args[1].description) };
+    return registerTool(
+      expose(args[0]),
+      config,
+      async (...callArgs: Parameters<typeof callback>) => {
+        options.onToolCall?.(args[0]);
+        return deliverToolResult(await callback(...callArgs), delivery);
+      }
     );
   }) as typeof server.registerTool;
   const kernelPolicy =
@@ -1034,25 +1072,32 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
               : "embedded docs/MODEL_GUIDE.md (structuredContent.modelGuide)"
           : "(none for gateway-only profile)";
         const authorityMode = kp?.authorityMode ?? "restricted";
-        const guidance = fullSurface
-          ? (harnessRuntime === undefined ? "" : HARNESS_GUIDANCE + " ") +
-            "You are connected to a SlncTrZ-MCP gateway. Active authority mode: " +
-            authorityMode +
-            ". Your capabilities are under workspace.capabilities. In restricted mode, core file tools " +
-            "use configured Paths and core.exec uses the command catalog. In autonomous mode, core tools " +
-            "may use the authority of the gateway OS user outside Paths when the task requires it. " +
-            "To understand the system, read the workspace docs: " +
-            docsLabel +
-            ". In source checkouts, model guidance lives in docs/MODEL_GUIDE.md; standalone builds expose the embedded guide in core.ping structuredContent.modelGuide. " +
-            (productAgentHarness === undefined
-              ? ""
-              : "Canonical SlncTrZ working guidance is available in core.ping structuredContent.agentHarness and is product guidance, not capability authority. ") +
-            "core.search matches files and directories case-insensitively. " +
-            "Gateway config remains owner-managed; do not silently change policy/commands/providers. " +
-            "Use the Owner Console" +
-            (options.ownerConsoleUrl ? ` at ${options.ownerConsoleUrl}` : "") +
-            " for normal configuration changes."
-          : GATEWAY_ONLY_GUIDANCE;
+        const guidance = [
+          namingHint,
+          describe(
+            fullSurface
+              ? (harnessRuntime === undefined ? "" : HARNESS_GUIDANCE + " ") +
+                  "You are connected to a SlncTrZ-MCP gateway. Active authority mode: " +
+                  authorityMode +
+                  ". Your capabilities are under workspace.capabilities. In restricted mode, core file tools " +
+                  "use configured Paths and core.exec uses the command catalog. In autonomous mode, core tools " +
+                  "may use the authority of the gateway OS user outside Paths when the task requires it. " +
+                  "To understand the system, read the workspace docs: " +
+                  docsLabel +
+                  ". In source checkouts, model guidance lives in docs/MODEL_GUIDE.md; standalone builds expose the embedded guide in core.ping structuredContent.modelGuide. " +
+                  (productAgentHarness === undefined
+                    ? ""
+                    : "Canonical SlncTrZ working guidance is available in core.ping structuredContent.agentHarness and is product guidance, not capability authority. ") +
+                  "core.search matches files and directories case-insensitively. " +
+                  "Gateway config remains owner-managed; do not silently change policy/commands/providers. " +
+                  "Use the Owner Console" +
+                  (options.ownerConsoleUrl ? ` at ${options.ownerConsoleUrl}` : "") +
+                  " for normal configuration changes."
+              : GATEWAY_ONLY_GUIDANCE
+          )
+        ]
+          .filter(Boolean)
+          .join("\n");
         const extensions = {
           configuredProviders: configuredIds.size,
           readyProviders: ready.size,
@@ -1066,12 +1111,15 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
         const managedTasks = {
           enabled: visibleTaskSurface,
           persistence: "in-memory" as const,
-          advertisedTools: visibleTaskSurface ? [...advertisedTaskTools] : [],
+          advertisedTools: visibleTaskSurface ? advertisedTaskTools.map(expose) : [],
           runner: {
             canStart: fullSurface && taskStartAvailable,
             visibility: "creator-private" as const,
             tools: visibleTaskSurface
-              ? [...(taskStartAvailable ? ["task.start" as const] : []), ...TASK_MANAGEMENT_TOOLS]
+              ? [
+                  ...(taskStartAvailable ? ["task.start" as const] : []),
+                  ...TASK_MANAGEMENT_TOOLS
+                ].map(expose)
               : []
           },
           coordinator: {
@@ -1116,6 +1164,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
           structuredContent: {
             status: "ok",
             surfaceProfile,
+            toolNaming: naming,
             ...(options.ownerConsoleUrl === undefined
               ? {}
               : { ownerConsoleUrl: options.ownerConsoleUrl }),
@@ -1141,7 +1190,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
                     globalRoot: harnessRuntime.root,
                     instructionsFile: join(harnessRuntime.root, "AGENTS.md"),
                     skillsDirectory: join(harnessRuntime.root, "skills"),
-                    tools: [...HARNESS_TOOLS],
+                    tools: HARNESS_TOOLS.map(expose),
                     contextPersistence: "in-memory",
                     projectInstructions: "optional",
                     disclosure: "catalog-instructions-resources"

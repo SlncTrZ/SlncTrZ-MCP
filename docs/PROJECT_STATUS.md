@@ -1,8 +1,8 @@
 # Project Status
 
-## v0.5.0 — 2026-12-15
+## v0.5.1 — 2026-12-15
 
-See the [release notes](releases/v0.5.0.md) for changes since [v0.4.12](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/tag/v0.4.12) and the [GitHub release](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/tag/v0.5.0) for signed distribution artifacts.
+See the [release notes](releases/v0.5.1.md) for tool naming profiles and the [GitHub release](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/tag/v0.5.1) for signed distribution artifacts.
 
 ## v0.4.9 live deployment checkpoint — 2026-12-01
 

@@ -247,6 +247,24 @@ describe("surface profile and Debate integration", () => {
       "sample.echo"
     );
     choose(null);
+    const rename = (mode: "double-underscore" | "canonical") =>
+      grantStore.setToolNaming(firstConnection.grantId, mode, Math.floor(Date.now() / 1000));
+    rename("double-underscore");
+    const aliases =
+      (await rpc(firstToken, "tools/list", {})).result?.tools?.map((t) => t.name) ?? [];
+    expect(aliases).toContain("context__bootstrap");
+    expect(aliases).toContain("sample__echo");
+    expect(aliases.length).toBe(fullNames.length);
+    for (const name of aliases) expect(`mcp_slnctrz_${name}`).toMatch(/^[A-Za-z0-9_]{1,64}$/u);
+    const aliasPing = await rpc(firstToken, "tools/call", { name: "core__ping", arguments: {} });
+    expect(aliasPing.result?.structuredContent).toMatchObject({
+      toolNaming: "double-underscore",
+      surfaceProfile: "full"
+    });
+    expect(
+      (await rpc(firstToken, "tools/call", { name: "sample__echo", arguments: {} })).result?.isError
+    ).toBe(true);
+    rename("canonical");
     const fullEchoTool = fullList.result?.tools?.find((tool) => tool.name === "sample.echo");
     expect(fullEchoTool?.inputSchema?.properties?.slnctrzContext).toBeDefined();
     const fullPingTool = fullList.result?.tools?.find((tool) => tool.name === "core.ping");

@@ -1148,6 +1148,7 @@ export class OAuthService implements OAuthTokenVerifier {
       resource: record.resource,
       surfaceProfile: record.surfaceProfile,
       ...(record.providers === undefined ? {} : { providers: record.providers }),
+      ...(record.toolNaming === undefined ? {} : { toolNaming: record.toolNaming }),
       resultDelivery: record.resultDelivery ?? "structured"
     };
   }

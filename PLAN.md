@@ -1,6 +1,6 @@
 # Product Plan
 
-Source release target: [v0.5.0](docs/releases/v0.5.0.md). [Project Status](docs/PROJECT_STATUS.md)
+Source release target: [v0.5.1](docs/releases/v0.5.1.md). [Project Status](docs/PROJECT_STATUS.md)
 separates source, public release and running identity.
 
 ## 1. Current product

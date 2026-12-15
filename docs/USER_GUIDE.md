@@ -295,6 +295,20 @@ Result delivery is independent of Full / Gateway-only mode and is stored per con
 surviving token refresh and gateway restart. Changes apply to subsequent requests.
 OAuth redirect URIs do not select this setting.
 
+### Gemini and Antigravity
+
+1. Name the MCP server `slnctrz`. Connect to your HTTPS `/mcp` endpoint with OAuth, or issue a [Host Token](#host-tokens-for-durable-and-headless-clients) for a Gateway-only agent. If discovery fails before OAuth finishes, configure a Host Token first on clients that support Bearer headers.
+2. In **Owner Console → Connections**, find that grant or Host Token. Under **Tool names**, select **Gemini / Antigravity · core_ping**. The choice saves automatically. Reconnect or refresh the client catalog.
+3. Run `tools/list` and call the listed ping tool with `{}`. Check `structuredContent.toolNaming`. To revert, select **Default** and reconnect.
+
+| Profile               | Ping         | Example provider tool         |
+| --------------------- | ------------ | ----------------------------- |
+| `canonical` (default) | `core.ping`  | `cyberbrain.knowledge_store`  |
+| `underscore`          | `core_ping`  | `cyberbrain_knowledge_store`  |
+| `double-underscore`   | `core__ping` | `cyberbrain__knowledge_store` |
+
+Only one spelling is active per connection. Both compatibility modes use ASCII letters, digits and `_`, at most 52 characters before the client's `mcp_slnctrz_` prefix (64 total). A longer client prefix may exceed the limit. Long or ambiguous names get a stable `_h` plus 16 hex digits. Copy the listed name; do not add the client prefix to MCP requests. Provider IDs, permissions and upstream names stay unchanged.
+
 ## 5. Agent Context & Skills
 
 `context.bootstrap` here is the Full-profile MCP tool that returns a harness context receipt;
