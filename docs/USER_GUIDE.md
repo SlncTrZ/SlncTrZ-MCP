@@ -309,6 +309,21 @@ OAuth redirect URIs do not select this setting.
 
 Only one spelling is active per connection. Both compatibility modes use ASCII letters, digits and `_`, at most 52 characters before the client's `mcp_slnctrz_` prefix (64 total). A longer client prefix may exceed the limit. Long or ambiguous names get a stable `_h` plus 16 hex digits. Copy the listed name; do not add the client prefix to MCP requests. Provider IDs, permissions and upstream names stay unchanged.
 
+**Gemini CLI example:** set `SLNCTRZ_HOST_TOKEN` in the client environment, then merge this into `~/.gemini/settings.json` (replace the hostname):
+
+```json
+{
+  "mcpServers": {
+    "slnctrz": {
+      "httpUrl": "https://gateway.example/mcp",
+      "headers": { "Authorization": "Bearer ${SLNCTRZ_HOST_TOKEN}" }
+    }
+  }
+}
+```
+
+Run `gemini mcp list` from a trusted workspace. Gemini CLI 0.73.0 reported **Connected** in both compatibility modes over loopback HTTP. An untrusted folder can show **Disabled** even for user-level servers. Antigravity was not independently tested.
+
 ## 5. Agent Context & Skills
 
 `context.bootstrap` here is the Full-profile MCP tool that returns a harness context receipt;
