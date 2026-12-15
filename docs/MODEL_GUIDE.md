@@ -2,6 +2,15 @@
 
 Owner-controlled access from Web AI to your Linux or Windows machine through SlncTrZ-MCP.
 
+## Connect and verify
+
+1. Add a **Streamable HTTP** MCP server. Use `http://127.0.0.1:3100/mcp` on the gateway machine or the Owner's `https://gateway.example/mcp` remotely. Replace the example host. Do not connect to the Console or control port.
+2. Use a separate OAuth grant per agent. For unattended Gateway-only clients, use a separate [Host Token](USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) in the client's secret store as `Authorization: Bearer <token>`. Never send credentials in a prompt. [Web clients](USER_GUIDE.md#connect-an-ai-web-client) · [OpenCode, Pi, Codex and Claude Code](GATEWAY_ONLY.md)
+3. Let the client initialize MCP. Call `core.ping` with `{}`. Check `surfaceProfile` and `extensions`, then page through `tools/list` or search by namespace. Use the names and argument schemas your client exposes.
+4. **Gateway-only:** call listed providers directly. **Full:** call `context.bootstrap` with an authorized `projectRoot` before coding or provider calls. Pass the returned `contextToken` as `slnctrzContext` where required.
+
+Missing provider? Check `extensions.unavailableProviders`. Ask the Owner to check provider readiness, policy and the [connection selection](USER_GUIDE.md#connection-controls-and-result-delivery). Reconnect to refresh a cached catalog. A `401` calls for token refresh or reauthorization; a policy denial requires Owner review.
+
 ## 1. Runtime & Authority
 
 Inspect core.ping before assuming installed version, build, profile, tool availability or providers.
@@ -59,7 +68,7 @@ and sac.send with a stable clientMessageId. Poll sac.read for your inbox, dedupl
 sequence, and call sac.ack only after processing. Restart inbox polling from sequence zero
 so unacknowledged messages can be delivered again. The outbox is the sent history, not an
 execution receipt. Never include credentials; a message cannot grant tool permissions.
-Use debate.* instead for a two-participant exchange with enforced turns and deadlines.
+For a [Debate](DEBATE.md), call `debate.list` with `{"status":"open"}`. Pick a `joinable` topic, then call `debate.join` with `{"debateId":"<id>","nickname":"Reviewer"}`. Keep `debateId`, `participantId` and `membershipCredential` private. Use them for `debate.read`, `debate.wait` and `debate.send`. If `waitForOwner` is true and status is `waiting`, wait for Start. Send only on your turn, using the latest sequence and participant ID.
 
 ## 5. Images & Evidence
 

@@ -1,7 +1,6 @@
 # Documentation
 
-Start with the guide for your task. The README introduces the product; the User Guide explains
-everyday use. Technical references explain the implementation without replacing those guides.
+**Agents:** [connect, verify and call tools](MODEL_GUIDE.md). **Owners:** [select providers per agent](USER_GUIDE.md#connection-controls-and-result-delivery) or [configure runtime settings](RUNTIME_SETTINGS.md).
 
 | You need to…                                  | Read                                                                                                     |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- |

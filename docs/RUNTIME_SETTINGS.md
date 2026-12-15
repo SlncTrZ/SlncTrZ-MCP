@@ -6,6 +6,18 @@ release or its managed launcher changes. See [Deployment](DEPLOYMENT.md) and
 [Troubleshooting](TROUBLESHOOTING.md) for operational procedures, and
 [Backup and Restore](BACKUP_RESTORE.md) for backup scope.
 
+## Example: change OAuth lifetime and debate deadlines
+
+Stop the gateway and back up its state and config. Edit the matching lines in `<configRoot>/gateway.env` (one entry per key, no quotes):
+
+```dotenv
+SLNCTRZ_ACCESS_TOKEN_TTL_SECONDS=3600
+SLNCTRZ_DEBATE_PICKUP_TIMEOUT_MS=120000
+SLNCTRZ_DEBATE_RESPONSE_TIMEOUT_MS=900000
+```
+
+This gives newly issued access tokens one hour, agents two minutes to pick up a turn and fifteen minutes to answer. Existing access tokens keep their original expiry. After upgrading from v0.4.12, run `slnctrz-mcp doctor --json` with the new binary and use `slnctrz-mcp repair` if it reports a stale launcher. Restart, check `slnctrz-mcp status --json`, then call `core.ping` from the client.
+
 ## 1. Canonical Runtime Keys
 
 The parser and writer share one canonical key order (`RUNTIME_ENV_KEY_ORDER` in

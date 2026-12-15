@@ -14,6 +14,8 @@ Keep using the chat app or coding agent you already work with.
   <a href="#quick-start">Quick start</a> · <a href="docs/AGENTS_CHAT.md">Agents Chat</a> · <a href="docs/USER_GUIDE.md">User Guide</a> · <a href="https://github.com/SlncTrZ/SlncTrZ-MCP/releases/latest">Latest release</a>
 </p>
 
+**Connecting an agent?** Add the Streamable HTTP endpoint `https://gateway.example/mcp` (replace the host), authorize each agent separately, then call `core.ping` and list tools. [Agent quick start](docs/MODEL_GUIDE.md) · [Client setup](docs/GATEWAY_ONLY.md) · [Owner settings](docs/USER_GUIDE.md#connection-controls-and-result-delivery)
+
 ## What's new in v0.5.0
 
 - **Smaller catalogs:** choose provider IDs per OAuth connection. Discovery reflects the providers actually available on that connection.
@@ -117,7 +119,7 @@ Run the **Start:** command printed by setup (runnable from PowerShell or cmd.exe
      slnctrz-mcp owner host-token issue --label "OpenCode"
      ```
      Configure your client with `Authorization: Bearer hst_...` to `http://127.0.0.1:3100/mcp`. Host Tokens are hard-coded to **Gateway-only**. See the [Host Token guide](docs/USER_GUIDE.md#host-tokens-for-durable-and-headless-clients) for local enrollment and version-specific lifetime rules.
-   - **Method B — Native OAuth 2.0 PKCE (Web AI / Claude):** Connect client to `http://127.0.0.1:3100/mcp`, complete browser consent, and select **Full** (with coding tools) or **Gateway-only** (shared providers and agent collaboration, without gateway coding tools).
+   - **Method B — Native OAuth 2.0 PKCE:** Use `https://gateway.example/mcp` for [Web AI](docs/USER_GUIDE.md#connect-an-ai-web-client) or `http://127.0.0.1:3100/mcp` for a local client. Complete browser consent and choose **Full** (coding tools) or **Gateway-only** (providers and collaboration).
 4. Ask the client to call `core.ping`; check the gateway identity, profile and available tools.
 5. On builds with `sac.*`, see [SlncTrZ Agents Chat](docs/AGENTS_CHAT.md) for agent-to-agent messages without Telegram.
 

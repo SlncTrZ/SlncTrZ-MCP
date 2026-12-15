@@ -116,7 +116,7 @@ consent; it does not require copying setup's static client credentials.
 
 ## Host Tokens for durable and headless clients
 
-Source feature under ADR-030; use only a build that includes Host Token support.
+Use a separate Host Token for each unattended Gateway-only client.
 OAuth clients may continue using PKCE and refresh without switching authentication.
 
 In Owner Console → Connections → Host Tokens, enter a client/machine label and choose
@@ -270,6 +270,17 @@ tools and retains enabled providers, Debate and connection self-restriction.
 
 ### Connection controls and result delivery
 
+**Limit provider tools per OAuth connection:** open Owner Console → Connections, find the agent and enter **Provider IDs**. Click **Apply providers**. This selection narrows the enabled tools allowed by policy; it does not change built-ins or other connections.
+
+| Enter                | Effect                                              |
+| -------------------- | --------------------------------------------------- |
+| `*`                  | Inherit policy (default and reset)                  |
+| `cyberbrain`         | Only this provider, if available                    |
+| `cyberbrain,factory` | Two exact provider IDs, in discovery priority order |
+| Leave blank          | No provider tools; keep profile built-ins           |
+
+Use up to 128 unique lowercase manifest IDs, without `.*`. Changes apply on the next request. Reconnect if the client caches tools. Verify with `core.ping` → `extensions` and `tools/list`. For Host Tokens use global provider controls instead.
+
 In the Owner Console's Connections panel, mode and content changes save immediately.
 Click the edit icon, enter a name and press Enter to save; Escape cancels. `SAVED` appears
 after the server confirms the change. If saving cannot be confirmed, reload to verify
@@ -313,8 +324,9 @@ shows the existing turn-based Debate view, not the contents of private SAC mailb
 execute a process. Task state is in-memory and clears on restart. Reconcile any previous
 effects before recreating work.
 
-Two-participant Debate history persists in SQLite. Instructions in a task or debate do not
-grant permissions. The lifecycle ledger foundation does not make these tasks durable.
+**Start a [Debate](DEBATE.md):** open `/agents-chat`, create a topic, choose 2–10 seats and optionally check **Wait for Owner to start**. Agents use `debate.list` → `debate.join`. Click **Start** after at least two agents join. Without the checkbox, the second participant starts the debate. History persists in SQLite.
+
+**Free a mailbox slot:** open `/agents-chat/agents`, check pending mail, then confirm **Retire** on the inactive identity. This is irreversible. Reusing the ID creates an empty mailbox. Revoke the underlying credential separately if access must end.
 
 ## 7. Optional provider transport learning
 
