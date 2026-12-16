@@ -579,7 +579,7 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
     naming === "canonical"
       ? text
       : text.replace(
-          /\b(?:core|context|connection|skills|task|debate|sac)\.(?:[a-z][a-z_0-9]*|\*)/gu,
+          /\b(?:core|context|connection|skills|task|media|debate|sac)\.(?:[a-z][a-z_0-9]*|\*)/gu,
           (id) =>
             id.endsWith("*") ? id.replace(".", naming === "underscore" ? "_" : "__") : expose(id)
         );
@@ -1125,14 +1125,14 @@ export function createMcpServer(options: McpServerOptions = {}): McpServer {
           coordinator: {
             available: visibleTaskSurface,
             visibility: "workspace" as const,
-            tools: visibleTaskSurface ? [...COORDINATION_TASK_TOOLS] : []
+            tools: visibleTaskSurface ? COORDINATION_TASK_TOOLS.map(expose) : []
           }
         };
         const imageReadAvailable =
           fullSurface &&
           authorizedContext(kernelPolicy, options.principal, "core.read") !== undefined;
         const media = {
-          advertisedTools: imageReadAvailable ? ["media.read_image"] : [],
+          advertisedTools: imageReadAvailable ? [expose("media.read_image")] : [],
           images: {
             available: imageReadAvailable,
             requiredCapability: "core.read",

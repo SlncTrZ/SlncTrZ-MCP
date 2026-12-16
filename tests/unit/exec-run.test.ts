@@ -43,6 +43,23 @@ describe("executeRunCommand", () => {
     expect(result.cancelled).toBe(false);
   });
 
+  it("does not spawn when aborted during executable revalidation", async () => {
+    const controller = new AbortController();
+    const pending = startRunCommand(process.execPath, [], process.cwd(), {
+      signal: controller.signal,
+      spawnAdapter() {
+        throw new Error("unexpected spawn after abort");
+      }
+    });
+    controller.abort();
+    await expect((await pending).completion).resolves.toMatchObject({
+      applied: false,
+      cancelled: true,
+      timedOut: false,
+      exitCode: null
+    });
+  });
+
   it("marks timeout as a terminal execution outcome", async () => {
     const root = await mkdtemp(join(tmpdir(), "slnctrz-run-"));
     cleanup.push(root);

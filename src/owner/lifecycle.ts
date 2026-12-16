@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { lstat, readFile, realpath, rm } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 const SERVICE_NAME = "slnctrz-mcp.service";
 
@@ -103,7 +103,11 @@ async function assertStateRoot(root: string): Promise<void> {
 }
 
 function rootsOverlap(left: string, right: string): boolean {
-  return left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
+  const contains = (parent: string, child: string): boolean => {
+    const path = relative(parent, child);
+    return !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`);
+  };
+  return contains(left, right) || contains(right, left);
 }
 
 export function createOwnerLifecycleService(

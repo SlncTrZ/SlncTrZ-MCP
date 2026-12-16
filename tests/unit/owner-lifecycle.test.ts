@@ -54,6 +54,19 @@ describe("owner lifecycle service", () => {
       service.execute({ kind: "uninstall-gateway", installRoot, stateRoot: installRoot })
     ).rejects.toThrow("managed_roots_overlap");
 
+    const nested = join(installRoot, "state");
+    await expect(
+      service.execute({ kind: "uninstall-gateway", installRoot, stateRoot: nested })
+    ).rejects.toThrow("managed_roots_overlap");
+    await expect(
+      service.execute({ kind: "uninstall-gateway", installRoot: nested, stateRoot: installRoot })
+    ).rejects.toThrow("managed_roots_overlap");
+    if (process.platform === "win32") {
+      await expect(
+        service.execute({ kind: "uninstall-gateway", installRoot, stateRoot: nested.toUpperCase() })
+      ).rejects.toThrow("managed_roots_overlap");
+    }
+
     const symlinkRoot = join(parent, "install-link");
     await symlink(installRoot, symlinkRoot, process.platform === "win32" ? "junction" : "dir");
     await expect(

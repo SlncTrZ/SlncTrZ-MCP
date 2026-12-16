@@ -2,6 +2,14 @@
 
 User-visible product changes are recorded here. Internal commit history is not a substitute for release notes.
 
+## Unreleased
+
+### Fixed
+
+- Commands cancelled during executable revalidation no longer start.
+- `core.ping` now reports coordinator and media tools using the connection's selected naming profile.
+- Uninstall rejects nested installation and state directories on Windows before disabling the service.
+
 ## 0.5.1
 
 Date: 2026-12-15

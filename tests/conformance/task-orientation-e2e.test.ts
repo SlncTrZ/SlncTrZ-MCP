@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,7 +61,7 @@ interface ManagedTaskOrientation {
   readonly persistence: string;
   readonly advertisedTools: readonly string[];
   readonly runner: { readonly canStart: boolean };
-  readonly coordinator: { readonly available: boolean };
+  readonly coordinator: { readonly available: boolean; readonly tools: readonly string[] };
 }
 
 async function rpc(
@@ -93,7 +93,11 @@ async function rpc(
   return JSON.parse(data) as RpcPayload;
 }
 
-async function fixture(taskRuntime: boolean, exec: boolean) {
+async function fixture(
+  taskRuntime: boolean,
+  exec: boolean,
+  toolNaming?: "underscore" | "double-underscore"
+) {
   const root = await mkdtemp(join(tmpdir(), "slnctrz-orientation-"));
   cleanup.push(root);
   const oauth = new OAuthService({
@@ -102,6 +106,10 @@ async function fixture(taskRuntime: boolean, exec: boolean) {
     ownerSecretHash: createOwnerSecretHash(OWNER)
   });
   const token = authorize(oauth);
+  if (toolNaming !== undefined) {
+    const connection = await oauth.authenticateConnection(token);
+    vi.spyOn(oauth, "authenticateConnection").mockResolvedValue({ ...connection, toolNaming });
+  }
   const compiled = await compilePolicyDocument(
     { schemaVersion: 2, paths: [root] },
     exec ? compileCommandCatalog([["node"]]) : undefined
@@ -117,6 +125,29 @@ async function fixture(taskRuntime: boolean, exec: boolean) {
 }
 
 describe("core.ping managed task orientation", () => {
+  for (const [mode, separator] of [
+    ["underscore", "_"],
+    ["double-underscore", "__"]
+  ] as const) {
+    it(`advertises callable coordinator and media aliases for ${mode}`, async () => {
+      const { origin, token } = await fixture(true, false, mode);
+      const listed = await rpc(origin, token, 1, "tools/list", {});
+      const names = listed.result?.tools?.map((tool) => tool.name);
+      const ping = await rpc(origin, token, 2, "tools/call", {
+        name: `core${separator}ping`,
+        arguments: {}
+      });
+      const data = ping.result?.structuredContent;
+      const tasks = data?.managedTasks as ManagedTaskOrientation;
+      const media = data?.media as { advertisedTools: string[] };
+      expect.soft(tasks.coordinator.tools).toContain(`task${separator}create`);
+      expect.soft(media.advertisedTools).toEqual([`media${separator}read_image`]);
+      for (const name of [...tasks.coordinator.tools, ...media.advertisedTools]) {
+        expect(names).toContain(name);
+      }
+    });
+  }
+
   for (const testCase of [
     { runtime: false, exec: false },
     { runtime: true, exec: false },

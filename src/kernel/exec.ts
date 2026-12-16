@@ -214,8 +214,8 @@ export async function startRunCommand(
     stderrTruncated: false
   };
 
-  if (options.signal?.aborted === true) {
-    return completedRunCommandHandle({
+  const cancelledBeforeSpawn = () =>
+    completedRunCommandHandle({
       ...baseResult,
       applied: false,
       exitCode: null,
@@ -224,7 +224,7 @@ export async function startRunCommand(
       cancelled: true,
       durationMs: 0
     });
-  }
+  if (options.signal?.aborted) return cancelledBeforeSpawn();
   if (options.dryRun === true) {
     return completedRunCommandHandle({
       ...baseResult,
@@ -282,6 +282,8 @@ export async function startRunCommand(
     throw new ExecError("invalid_limit", "Timeout is outside the supported range");
   }
 
+  // Revalidation yields before the child has an abort listener.
+  if (options.signal?.aborted) return cancelledBeforeSpawn();
   let cancel = (): void => undefined;
   const completion = new Promise<ExecResult>((resolve, reject) => {
     let settled = false;
