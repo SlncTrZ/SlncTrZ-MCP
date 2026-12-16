@@ -1,5 +1,9 @@
 # Project Status
 
+## v0.5.2 — 2026-12-16
+
+See the [release notes](releases/v0.5.2.md) for command cancellation, tool naming and Windows uninstall fixes. Check the [GitHub release](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/tag/v0.5.2) for publication status and assets.
+
 ## v0.5.1 — 2026-12-15
 
 See the [release notes](releases/v0.5.1.md) for tool naming profiles and the [GitHub release](https://github.com/SlncTrZ/SlncTrZ-MCP/releases/tag/v0.5.1) for signed distribution artifacts.
